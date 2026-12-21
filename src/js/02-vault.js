@@ -82,6 +82,7 @@ OR.Vault = class {
       if (parts.length > 1) parts.shift();
       if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p))) continue;
       v.add(parts.join('/'), async () => file);
+      Object.assign(v.files.get(parts.join('/')), { mtime: file.lastModified, size: file.size });
     }
     return v;
   }
@@ -90,7 +91,9 @@ OR.Vault = class {
     const notes = [...this.files.values()].filter(f => f.kind === 'note');
     let done = 0;
     const work = async f => {
-      const text = await (await f.getFile()).text();
+      const file = await f.getFile();
+      f.mtime = file.lastModified; f.size = file.size;
+      const text = await file.text();
       this.notes.set(f.path, this.parseNote(f.path, text));
       if (progress && ++done % 100 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
     };
@@ -153,6 +156,14 @@ OR.Vault = class {
     const pool = suffix.length ? suffix : cands;
     const same = pool.find(c => OR.dirname(c) === dir);
     return same || pool.slice().sort((a, b) => a.length - b.length)[0];
+  }
+
+  /* Änderungsdatum/Größe für alle Dateien nachladen (nur bei Bedarf, z. B. Sortierung) */
+  async stats() {
+    const todo = [...this.files.values()].filter(f => f.mtime == null);
+    for (let i = 0; i < todo.length; i += 64) await Promise.all(todo.slice(i, i + 64).map(async f => {
+      try { const file = await f.getFile(); f.mtime = file.lastModified; f.size = file.size; } catch { f.mtime = 0; f.size = 0; }
+    }));
   }
 
   async url(path) {

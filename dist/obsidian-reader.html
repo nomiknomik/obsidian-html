@@ -2,7 +2,7 @@
 <html lang="de" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X8rHQwtNV/oQHeRPyfpoHk0C56LubxW+bv17C7hAOEI='; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; frame-src blob:; object-src blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KckNIHL8TJeVw/Sy1u7fkj8vwCKnWMldxbIdFz5fkLA='; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; frame-src blob:; object-src blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Obsidian Reader</title>
@@ -46,7 +46,10 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 #search-input{width:100%;margin:4px 0}
 .search-help{font-size:12px;color:var(--text-muted);margin:2px 0 6px}
 .search-help ul{margin:4px 0;padding-left:18px}
-#search-info{font-size:12px;padding:2px 2px 6px}
+#search-info{font-size:12px;padding:2px 2px 6px;flex:1}
+.search-bar{display:flex;align-items:flex-start;gap:6px}
+.search-bar select,.pane-tools select{font-size:11px;padding:1px 2px;text-transform:none;letter-spacing:0;max-width:130px}
+.pane-tools{display:flex;gap:4px;align-items:center}
 .sr{border-radius:5px;padding:5px 6px;cursor:pointer;margin-bottom:2px}
 .sr:hover{background:var(--hover)}
 .sr-title{font-weight:600}
@@ -90,6 +93,10 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .callout.foldable .callout-title{cursor:pointer}
 .callout.folded>.callout-body{display:none}
 .callout-body>:last-child{margin-bottom:0}
+.note .footnotes{font-size:.85em;color:var(--text-muted);border-top:1px solid var(--border);margin-top:2em}
+.note .footnotes h2{font-size:1em}
+.flash{animation:flash 1.5s}
+@keyframes flash{from{background:var(--sel)}to{background:transparent}}
 .embed{border-left:2px solid var(--accent);padding:0 0 0 14px;margin:1em 0}
 .embed-title{font-size:.8em;color:var(--text-muted);margin-bottom:4px}
 .pdf-embed{width:100%;height:70vh;border:1px solid var(--border);border-radius:6px;background:#fff}
@@ -153,7 +160,11 @@ kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;paddi
   <aside id="left" aria-label="Linke Seitenleiste">
     <div class="pane-tabs"><button data-tab="files" class="active">Dateien</button><button data-tab="search">Suche</button></div>
     <section id="pane-files" class="pane active">
-      <div class="pane-title"><span id="vault-name">Kein Vault</span><button id="collapse-all" title="Alle einklappen">⇤</button></div>
+      <div class="pane-title"><span id="vault-name">Kein Vault</span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
+          <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+          <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
+          <option value="size-desc">Größe (groß → klein)</option>
+        </select><button id="collapse-all" title="Alle einklappen">⇤</button></span></div>
       <div id="tree" role="tree"></div>
     </section>
     <section id="pane-search" class="pane">
@@ -168,7 +179,10 @@ kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;paddi
           <li>Umlaute/Akzente egal, Tippfehler werden toleriert</li>
         </ul>
       </details>
-      <div id="search-info" class="muted"></div>
+      <div class="search-bar"><div id="search-info" class="muted"></div><select id="search-sort" title="Sortierung der Treffer">
+        <option value="score">Relevanz</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+        <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
+      </select></div>
       <div id="search-results"></div>
     </section>
   </aside>
@@ -233,7 +247,7 @@ kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;paddi
   </div>
 </div>
 <input id="dir-input" type="file" webkitdirectory multiple hidden>
-<script>const OR_BUILD = {"version":"1.0.0","date":"2026-12-21","updateUrl":""};
+<script>const OR_BUILD = {"version":"1.1.0","date":"2026-12-21","updateUrl":""};
 ;
 /*! @license DOMPurify 3.5.2 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.2/LICENSE */
 (function(e,t){typeof exports==`object`&&typeof module<`u`?module.exports=t():typeof define==`function`&&define.amd?define([],t):(e=typeof globalThis<`u`?globalThis:e||self,e.DOMPurify=t())})(this,function(){"use strict";function e(e,t){this.v=e,this.k=t}function t(e,t){(t==null||t>e.length)&&(t=e.length);for(var n=0,r=Array(t);n<t;n++)r[n]=e[n];return r}function n(e,t){var n=e==null?null:typeof Symbol<`u`&&e[Symbol.iterator]||e[`@@iterator`];if(Array.isArray(e)&&(n==null||n===(typeof Symbol<`u`&&[][Symbol.iterator])||n===[][`@@iterator`]))return e;if(n!=null){var r,i,a,o,s=[],c=!0,l=!1;try{if(a=(n=n.call(e)).next,t===0){if(Object(n)!==n)return;c=!1}else for(;!(c=(r=a.call(n)).done)&&(s.push(r.value),s.length!==t);c=!0);}catch(e){l=!0,i=e}finally{try{if(!c&&(o=n.return)!=null&&(o=o.call(n),Object(o)!==o))return}finally{if(l)throw i}}return s}}
@@ -344,6 +358,25 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
 
 ;
+(function(h,$){typeof exports=="object"&&typeof module<"u"?module.exports=$():typeof define=="function"&&define.amd?define($):(h=typeof globalThis<"u"?globalThis:h||self,h.markedFootnote=$())})(this,function(){"use strict";function h(e,d){const l={type:"footnotes",raw:d,rawItems:[],items:[]};return{name:"footnote",level:"block",childTokens:["content"],tokenizer(i){e.hasFootnotes||(this.lexer.tokens.push(l),e.tokens=this.lexer.tokens,e.hasFootnotes=!0,l.rawItems=[],l.items=[]);const a=/^\[\^([^\]\n]+)\]:(?:[ \t]+|[\n]*?|$)([^\n]*?(?:\n|$)(?:\n*?[ ]{4,}[^\n]*)*)/.exec(i);if(a){const[f,c,s=""]=a;let o=s.split(`
+`).reduce((r,u)=>r+`
+`+u.replace(/^(?:[ ]{4}|[\t])/,""),"");const t=o.trimEnd().split(`
+`).pop();o+=t&&/^[ \t]*?[>\-*][ ]|[`]{3,}$|^[ \t]*?[|].+[|]$/.test(t)?`
+
+`:"";const n={type:"footnote",raw:f,label:c,refs:[],content:this.lexer.blockTokens(o)};return l.rawItems.push(n),n}},renderer(){return""}}}function $(e){return e.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")}function T(e,d=!1,l=!1){let i=0;return{name:"footnoteRef",level:"inline",tokenizer(a){const f=/^\[\^([^\]\n]+)\]/.exec(a);if(f){const[c,s]=f,o=this.lexer.tokens[0],t=o.rawItems.filter(p=>p.label===s);if(!t.length)return;const n=t[0],r=o.items.filter(p=>p.label===s)[0],u={type:"footnoteRef",raw:c,index:n.refs.length,id:"",label:s};return r?(u.id=r.refs[0].id,r.refs.push(u)):(i++,u.id=String(i),n.refs.push(u),o.items.push(n)),u}},renderer({index:a,id:f,label:c}){i=0;const s=encodeURIComponent(c),o=l?$(c):f,t=a>0?`-${a+1}`:"";return`<sup><a id="${e}ref-${s}${t}" href="#${e+s}" data-${e}ref aria-describedby="${e}label">${d?`[${o}]`:o}</a></sup>`}}}function g(e,d,l,i,a,f){return{name:"footnotes",renderer({raw:c,items:s=[]}){if(s.length===0)return"";const o=s.reduce((u,{label:p,content:A,refs:E})=>{const w=encodeURIComponent(p),k=this.parser.parse(A).trimEnd(),x=k.endsWith("</p>");let m=`<li id="${e+w}">
+`;return m+=x?k.replace(/<\/p>$/,""):k,E.forEach((C,L)=>{const I=f.replace("{0}",p);let b,F;if(L>0){const y=L+1;b=`↩<sup>${y}</sup>`,F=`-${y}`}else b="↩",F="";m+=` <a href="#${e}ref-${w}${F}" data-${e}backref aria-label="${I}">${b}</a>`}),m+=x?`</p>
+`:`
+`,m+=`</li>
+`,u+m},"");let t="";l&&(t+=`<hr data-${d}footnotes>
+`);let n="";i&&(n=` class="${i}"`);let r="";return a&&(r=` class="${a}"`),t+=`<section${n} data-${d}footnotes>
+`,t+=`<h2 id="${e}label"${r}>${c.trimEnd()}</h2>
+`,t+=`<ol>
+${o}</ol>
+`,t+=`</section>
+`,t}}}function R(e={}){const{prefixId:d="footnote-",prefixData:l="",description:i="Footnotes",refMarkers:a=!1,footnoteDivider:f=!1,keepLabels:c=!1,sectionClass:s="footnotes",headingClass:o="sr-only",backRefLabel:t="Back to reference {0}"}=e,n={hasFootnotes:!1,tokens:[]};return{extensions:[h(n,i),T(d,a,c),g(d,l,f,s,o,t)],walkTokens(r){r.type==="footnotes"&&n.tokens.indexOf(r)===0&&r.items.length&&(n.tokens[0]={type:"space",raw:""},n.tokens.push(r)),n.hasFootnotes&&(n.hasFootnotes=!1)}}}return R});
+
+
+;
 'use strict';
 /* Obsidian Reader – gemeinsame Hilfsfunktionen */
 const OR = window.OR = {};
@@ -412,6 +445,18 @@ OR.kind = path => {
 OR.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 OR.collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+
+/* Vergleichsfunktion für Sortiermodi: name-asc|name-desc|mtime-desc|mtime-asc|size-desc */
+OR.sorter = (mode, nameOf, fileOf = x => x) => {
+  const byName = (a, b) => OR.collator.compare(nameOf(a), nameOf(b));
+  switch (mode) {
+    case 'name-desc': return (a, b) => byName(b, a);
+    case 'mtime-desc': return (a, b) => (fileOf(b).mtime || 0) - (fileOf(a).mtime || 0) || byName(a, b);
+    case 'mtime-asc': return (a, b) => (fileOf(a).mtime || 0) - (fileOf(b).mtime || 0) || byName(a, b);
+    case 'size-desc': return (a, b) => (fileOf(b).size || 0) - (fileOf(a).size || 0) || byName(a, b);
+    default: return byName;
+  }
+};
 
 /* Kleiner IndexedDB-Speicher – nur für das Verzeichnis-Handle, nie für Inhalte */
 OR.idb = {
@@ -526,6 +571,7 @@ OR.Vault = class {
       if (parts.length > 1) parts.shift();
       if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p))) continue;
       v.add(parts.join('/'), async () => file);
+      Object.assign(v.files.get(parts.join('/')), { mtime: file.lastModified, size: file.size });
     }
     return v;
   }
@@ -534,7 +580,9 @@ OR.Vault = class {
     const notes = [...this.files.values()].filter(f => f.kind === 'note');
     let done = 0;
     const work = async f => {
-      const text = await (await f.getFile()).text();
+      const file = await f.getFile();
+      f.mtime = file.lastModified; f.size = file.size;
+      const text = await file.text();
       this.notes.set(f.path, this.parseNote(f.path, text));
       if (progress && ++done % 100 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
     };
@@ -597,6 +645,14 @@ OR.Vault = class {
     const pool = suffix.length ? suffix : cands;
     const same = pool.find(c => OR.dirname(c) === dir);
     return same || pool.slice().sort((a, b) => a.length - b.length)[0];
+  }
+
+  /* Änderungsdatum/Größe für alle Dateien nachladen (nur bei Bedarf, z. B. Sortierung) */
+  async stats() {
+    const todo = [...this.files.values()].filter(f => f.mtime == null);
+    for (let i = 0; i < todo.length; i += 64) await Promise.all(todo.slice(i, i + 64).map(async f => {
+      try { const file = await f.getFile(); f.mtime = file.lastModified; f.size = file.size; } catch { f.mtime = 0; f.size = 0; }
+    }));
   }
 
   async url(path) {
@@ -678,6 +734,7 @@ OR.md = (() => {
   };
 
   marked.use({ gfm: true, breaks: true, extensions: ext, renderer });
+  marked.use(markedFootnote({ description: 'Fußnoten', prefixId: 'fn-' }));
 
   // DOMPurify: Bild-Quellen nie direkt laden, externe Links isolieren
   DOMPurify.addHook('afterSanitizeAttributes', node => {
@@ -711,6 +768,7 @@ OR.md = (() => {
     },
     /* Abschnitt ab Überschrift bis zur nächsten gleich-/höherrangigen Überschrift */
     section(body, heading) {
+      if (heading.startsWith('^')) return this.block(body, heading.slice(1));
       const want = OR.norm(heading.trim());
       const lines = body.split(/\r?\n/);
       let start = -1, level = 0, fence = false;
@@ -723,6 +781,18 @@ OR.md = (() => {
         else if (m[1].length <= level) return lines.slice(start, i).join('\n');
       }
       return start < 0 ? null : lines.slice(start).join('\n');
+    },
+    /* Block-Referenz ^id: Absatz bzw. Listenpunkt mit dieser ID */
+    block(body, id) {
+      const lines = body.split(/\r?\n/);
+      const re = new RegExp('[ \\t]\\^' + id.replace(/[^\w-]/g, '') + '[ \\t]*$');
+      const i = lines.findIndex(l => re.test(l));
+      if (i < 0) return null;
+      if (/^\s*([-*+]|\d+\.)\s/.test(lines[i])) return lines[i].replace(/^\s+/, '');
+      let a = i, b = i;
+      while (a > 0 && lines[a - 1].trim()) a--;
+      while (b < lines.length - 1 && lines[b + 1].trim()) b++;
+      return lines.slice(a, b + 1).join('\n');
     }
   };
 })();
@@ -735,7 +805,9 @@ OR.Search = class {
     this.docs = [];
     const vocab = new Set();
     for (const n of vault.notes.values()) {
-      const plain = n.body.replace(/%%[\s\S]*?%%/g, '');
+      const plain = n.body.replace(/%%[\s\S]*?%%/g, '')
+        .replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')   // [[Ziel|Alias]] → Alias
+        .replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|==|~~/g, '').replace(/[ \t]\^[\w-]+$/gm, '');
       const d = {
         path: n.path, note: n, plain,
         title: OR.norm(n.title), pathN: OR.norm(n.path),
@@ -908,7 +980,7 @@ OR.Graph = class {
     canvas.addEventListener('pointermove', e => {
       const p = pt(e);
       if (this.drag) { this.drag.x = p.x; this.drag.y = p.y; moved = true; this.kick(0.3); return; }
-      if (pan) { this.view.x = e.clientX - pan.x; this.view.y = e.clientY - pan.y; moved = true; this.draw(); return; }
+      if (pan) { this.autoFit = false; this.view.x = e.clientX - pan.x; this.view.y = e.clientY - pan.y; moved = true; this.draw(); return; }
       const h = this.hit(p);
       if (h !== this.hover) { this.hover = h; canvas.style.cursor = h ? 'pointer' : 'grab'; this.draw(); }
     });
@@ -919,7 +991,7 @@ OR.Graph = class {
     });
     canvas.addEventListener('pointerleave', () => { this.hover = null; this.draw(); });
     canvas.addEventListener('wheel', e => {
-      e.preventDefault();
+      e.preventDefault(); this.autoFit = false;
       const f = Math.exp(-e.deltaY * 0.0015), k = Math.min(4, Math.max(0.15, this.view.k * f));
       const r = this.c.getBoundingClientRect(), mx = e.clientX - r.left - this.w / 2, my = e.clientY - r.top - this.h / 2;
       this.view.x = mx - (mx - this.view.x) * (k / this.view.k); this.view.y = my - (my - this.view.y) * (k / this.view.k);
@@ -947,7 +1019,7 @@ OR.Graph = class {
     });
     this.edges = edges.map(([a, b]) => [idx.get(a), idx.get(b)]).filter(e => e[0] && e[1]);
     for (const [a, b] of this.edges) { a.deg++; b.deg++; }
-    this.center = center; this.view = { x: 0, y: 0, k: nodes.length > 60 ? 0.6 : 1 };
+    this.center = center; this.view = { x: 0, y: 0, k: nodes.length > 60 ? 0.6 : 1 }; this.autoFit = true; this.ticks = 0;
     this.kick(1);
   }
 
@@ -968,13 +1040,23 @@ OR.Graph = class {
       p.vx += dx / d * f; p.vy += dy / d * f; q.vx -= dx / d * f; q.vy -= dy / d * f;
     }
     for (const n of N) {
-      n.vx -= n.x * 0.004 * a; n.vy -= n.y * 0.004 * a;
+      n.vx -= n.x * 0.02 * a; n.vy -= n.y * 0.02 * a;
       if (n.fixed) { n.vx = n.vy = 0; continue; }
       n.vx *= 0.6; n.vy *= 0.6; n.x += n.vx; n.y += n.vy;
     }
     this.alpha *= 0.985;
+    if (this.autoFit && (this.alpha < 0.05 || this.ticks++ % 20 === 0)) this.fit();
     this.draw();
     if (this.alpha > 0.02) this.raf = requestAnimationFrame(() => this.tick());
+  }
+
+  /* Ansicht so skalieren, dass alle Knoten sichtbar sind (bis Nutzer zoomt/verschiebt) */
+  fit() {
+    if (!this.w || !this.nodes.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of this.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+    const pad = 40, k = Math.min(1.5, (this.w - pad * 2) / Math.max(1, x1 - x0), (this.h - pad * 2) / Math.max(1, y1 - y0));
+    this.view = { k, x: -(x0 + x1) / 2 * k, y: -(y0 + y1) / 2 * k };
   }
 
   radius(n) { return (n.center ? 7 : 4) + Math.min(6, Math.sqrt(n.deg)); }
@@ -997,15 +1079,15 @@ OR.Graph = class {
       ctx.strokeStyle = hv && (a === hv || b === hv) ? col('--graph-hl') : col('--graph-line');
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-    ctx.font = `${12 / Math.max(this.view.k, 0.8)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    const fs = 11 / this.view.k; ctx.font = `${fs}px system-ui, sans-serif`; ctx.textAlign = 'center';
     for (const n of this.nodes) {
       const dim = hv && n !== hv && !near.has(n);
       ctx.globalAlpha = dim ? 0.3 : 1;
       ctx.fillStyle = n.center ? col('--accent') : n === hv ? col('--graph-hl') : n.missing ? col('--graph-missing') : col('--graph-node');
-      const r = this.radius(n);
+      const r = Math.max(this.radius(n), 3.5 / this.view.k);
       ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); ctx.fill();
       if (this.view.k > 0.5 || n === hv || n.center || this.nodes.length < 40) {
-        ctx.fillStyle = col('--text-muted'); ctx.fillText(n.label, n.x, n.y + r + 12 / Math.max(this.view.k, 0.8));
+        ctx.fillStyle = col('--text-muted'); ctx.fillText(n.label, n.x, n.y + r + fs);
       }
     }
     ctx.restore(); ctx.globalAlpha = 1;
@@ -1063,6 +1145,7 @@ OR.Graph = class {
     renderTree();
     $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size} Anhänge · ${v.unresolved} offene Links`;
     const last = OR.store.get('last.' + v.name);
+    if (/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) { await v.stats(); renderTree(); }
     const fromHash = parseHash();
     if (fromHash && v.files.has(fromHash.path)) route();
     else if (last && v.files.has(last)) go(last);
@@ -1101,7 +1184,10 @@ OR.Graph = class {
     }
     const build = (node, prefix) => {
       const frag = document.createDocumentFragment();
-      for (const name of [...node.dirs.keys()].sort(OR.collator.compare)) {
+      const mode = OR.store.get('sort.tree', 'name-asc');
+      const dirNames = [...node.dirs.keys()].sort(OR.collator.compare);
+      if (mode === 'name-desc') dirNames.reverse();
+      for (const name of dirNames) {
         const p = prefix ? prefix + '/' + name : name;
         const wrap = el('div', { class: 'tree-folder' + (app.folderOpen.has(p) ? ' open' : ''), 'data-folder': p });
         const head = el('div', { class: 'tree-item', role: 'treeitem' }, el('span', { class: 'arrow', text: '▶' }), el('span', { text: name }));
@@ -1112,7 +1198,7 @@ OR.Graph = class {
         head.onclick = () => { fill(); wrap.classList.toggle('open'); wrap.classList.contains('open') ? app.folderOpen.add(p) : app.folderOpen.delete(p); };
         wrap.append(head, kids); frag.append(wrap);
       }
-      for (const f of node.files.sort((a, b) => OR.collator.compare(a.name, b.name))) {
+      for (const f of node.files.sort(OR.sorter(mode, f => f.kind === 'note' ? OR.stem(f.name) : f.name))) {
         const label = f.kind === 'note' ? OR.stem(f.name) : f.name;
         const item = el('div', { class: 'tree-item f-' + f.kind, 'data-path': f.path, role: 'treeitem', title: f.path },
           el('span', { class: 'arrow' }), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
@@ -1123,6 +1209,16 @@ OR.Graph = class {
     };
     $('#tree').replaceChildren(build(root, ''));
   }
+
+  const sortSel = $('#tree-sort');
+  sortSel.value = OR.store.get('sort.tree', 'name-asc');
+  sortSel.onchange = async () => {
+    OR.store.set('sort.tree', sortSel.value);
+    if (!app.vault) return;
+    if (sortSel.value !== 'name-asc' && sortSel.value !== 'name-desc') await app.vault.stats();
+    renderTree();
+    if (app.current) revealInTree(app.current);
+  };
 
   function revealInTree(path) {
     const parts = path.split('/');
@@ -1183,7 +1279,7 @@ OR.Graph = class {
     await post(body, path, 0);
   }
 
-  const prep = s => s.replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, '');
+  const prep = s => s.replace(/[ \t]\^([A-Za-z0-9-]+)[ \t]*$/gm, (_, id) => ` <span class="block-id" data-block="${id}"></span>`);
 
   function properties(fm) {
     const dl = el('dl');
@@ -1301,6 +1397,12 @@ OR.Graph = class {
   }
 
   function scrollToSub(sub) {
+    if (sub.startsWith('^')) {
+      const b = $$('[data-block]', view).find(x => x.dataset.block === sub.slice(1));
+      const t = b?.closest('li,p,blockquote,div') || b;
+      if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1500); }
+      return;
+    }
     const s = OR.norm(sub.replace(/^\^/, ''));
     const h = $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading) === s) || $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading).includes(s));
     if (h) h.scrollIntoView({ block: 'start' });
@@ -1387,7 +1489,9 @@ OR.Graph = class {
     const out = $('#search-results');
     if (!app.search || !q.trim()) { out.replaceChildren(); $('#search-info').textContent = ''; return; }
     const t0 = performance.now();
-    const { results, fuzzy, total } = app.search.search(q);
+    const { results, fuzzy, total } = app.search.search(q, 2000);
+    const sm = $('#search-sort').value;
+    if (sm !== 'score') results.sort(OR.sorter(sm, r => r.doc.note.title, r => app.vault.files.get(r.path)));
     $('#search-info').textContent = `${total || 0} Treffer · ${Math.round(performance.now() - t0)} ms` + (fuzzy.length ? ` · ähnlich: ${fuzzy.slice(0, 5).join(', ')}` : '');
     out.replaceChildren(...results.slice(0, 100).map(r => {
       const words = [...new Set(r.hits)];
@@ -1406,6 +1510,8 @@ OR.Graph = class {
     }));
   }, 150);
   $('#search-input').addEventListener('input', runSearch);
+  $('#search-sort').value = OR.store.get('sort.search', 'score');
+  $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); runSearch(); };
 
   function openSearch(q) {
     setTab('search');
@@ -1476,6 +1582,12 @@ OR.Graph = class {
     if (a?.classList.contains('internal-link')) {
       e.preventDefault();
       if (a.dataset.target) go(a.dataset.target, a.dataset.sub);
+      return;
+    }
+    const href = a?.getAttribute('href') || '';
+    if (a && !a.classList.contains('internal-link') && !a.classList.contains('tag') && href.length > 1 && href.startsWith('#')) {
+      e.preventDefault();
+      $$('[id]', view).find(x => x.id === href.slice(1))?.scrollIntoView({ block: 'center' });
       return;
     }
     if (a?.classList.contains('tag')) { e.preventDefault(); openSearch('tag:#' + a.dataset.tag); return; }

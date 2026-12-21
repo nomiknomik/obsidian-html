@@ -48,5 +48,6 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 5. Automatisierter Smoke-Test (Playwright) ohne Netzwerk-Requests grün. ✅
 
 ## 8. Roadmap
-- V1.x: Tabs, Lesezeichen, Mermaid/Math (inline gebündelt), Footnotes, Block-Referenzen `^id`.
+- V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.
+- V1.x: Tabs, Lesezeichen, Mermaid/Math (inline gebündelt).
 - V2: Schreiben (Editor, Speichern via FS Access API `readwrite`), Konfliktschutz über mtime.

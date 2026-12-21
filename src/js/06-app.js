@@ -48,6 +48,7 @@
     renderTree();
     $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size} Anhänge · ${v.unresolved} offene Links`;
     const last = OR.store.get('last.' + v.name);
+    if (/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) { await v.stats(); renderTree(); }
     const fromHash = parseHash();
     if (fromHash && v.files.has(fromHash.path)) route();
     else if (last && v.files.has(last)) go(last);
@@ -86,7 +87,10 @@
     }
     const build = (node, prefix) => {
       const frag = document.createDocumentFragment();
-      for (const name of [...node.dirs.keys()].sort(OR.collator.compare)) {
+      const mode = OR.store.get('sort.tree', 'name-asc');
+      const dirNames = [...node.dirs.keys()].sort(OR.collator.compare);
+      if (mode === 'name-desc') dirNames.reverse();
+      for (const name of dirNames) {
         const p = prefix ? prefix + '/' + name : name;
         const wrap = el('div', { class: 'tree-folder' + (app.folderOpen.has(p) ? ' open' : ''), 'data-folder': p });
         const head = el('div', { class: 'tree-item', role: 'treeitem' }, el('span', { class: 'arrow', text: '▶' }), el('span', { text: name }));
@@ -97,7 +101,7 @@
         head.onclick = () => { fill(); wrap.classList.toggle('open'); wrap.classList.contains('open') ? app.folderOpen.add(p) : app.folderOpen.delete(p); };
         wrap.append(head, kids); frag.append(wrap);
       }
-      for (const f of node.files.sort((a, b) => OR.collator.compare(a.name, b.name))) {
+      for (const f of node.files.sort(OR.sorter(mode, f => f.kind === 'note' ? OR.stem(f.name) : f.name))) {
         const label = f.kind === 'note' ? OR.stem(f.name) : f.name;
         const item = el('div', { class: 'tree-item f-' + f.kind, 'data-path': f.path, role: 'treeitem', title: f.path },
           el('span', { class: 'arrow' }), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
@@ -108,6 +112,16 @@
     };
     $('#tree').replaceChildren(build(root, ''));
   }
+
+  const sortSel = $('#tree-sort');
+  sortSel.value = OR.store.get('sort.tree', 'name-asc');
+  sortSel.onchange = async () => {
+    OR.store.set('sort.tree', sortSel.value);
+    if (!app.vault) return;
+    if (sortSel.value !== 'name-asc' && sortSel.value !== 'name-desc') await app.vault.stats();
+    renderTree();
+    if (app.current) revealInTree(app.current);
+  };
 
   function revealInTree(path) {
     const parts = path.split('/');
@@ -168,7 +182,7 @@
     await post(body, path, 0);
   }
 
-  const prep = s => s.replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, '');
+  const prep = s => s.replace(/[ \t]\^([A-Za-z0-9-]+)[ \t]*$/gm, (_, id) => ` <span class="block-id" data-block="${id}"></span>`);
 
   function properties(fm) {
     const dl = el('dl');
@@ -286,6 +300,12 @@
   }
 
   function scrollToSub(sub) {
+    if (sub.startsWith('^')) {
+      const b = $$('[data-block]', view).find(x => x.dataset.block === sub.slice(1));
+      const t = b?.closest('li,p,blockquote,div') || b;
+      if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1500); }
+      return;
+    }
     const s = OR.norm(sub.replace(/^\^/, ''));
     const h = $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading) === s) || $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading).includes(s));
     if (h) h.scrollIntoView({ block: 'start' });
@@ -372,7 +392,9 @@
     const out = $('#search-results');
     if (!app.search || !q.trim()) { out.replaceChildren(); $('#search-info').textContent = ''; return; }
     const t0 = performance.now();
-    const { results, fuzzy, total } = app.search.search(q);
+    const { results, fuzzy, total } = app.search.search(q, 2000);
+    const sm = $('#search-sort').value;
+    if (sm !== 'score') results.sort(OR.sorter(sm, r => r.doc.note.title, r => app.vault.files.get(r.path)));
     $('#search-info').textContent = `${total || 0} Treffer · ${Math.round(performance.now() - t0)} ms` + (fuzzy.length ? ` · ähnlich: ${fuzzy.slice(0, 5).join(', ')}` : '');
     out.replaceChildren(...results.slice(0, 100).map(r => {
       const words = [...new Set(r.hits)];
@@ -391,6 +413,8 @@
     }));
   }, 150);
   $('#search-input').addEventListener('input', runSearch);
+  $('#search-sort').value = OR.store.get('sort.search', 'score');
+  $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); runSearch(); };
 
   function openSearch(q) {
     setTab('search');
@@ -461,6 +485,12 @@
     if (a?.classList.contains('internal-link')) {
       e.preventDefault();
       if (a.dataset.target) go(a.dataset.target, a.dataset.sub);
+      return;
+    }
+    const href = a?.getAttribute('href') || '';
+    if (a && !a.classList.contains('internal-link') && !a.classList.contains('tag') && href.length > 1 && href.startsWith('#')) {
+      e.preventDefault();
+      $$('[id]', view).find(x => x.id === href.slice(1))?.scrollIntoView({ block: 'center' });
       return;
     }
     if (a?.classList.contains('tag')) { e.preventDefault(); openSearch('tag:#' + a.dataset.tag); return; }

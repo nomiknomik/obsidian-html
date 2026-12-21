@@ -63,6 +63,7 @@ OR.md = (() => {
   };
 
   marked.use({ gfm: true, breaks: true, extensions: ext, renderer });
+  marked.use(markedFootnote({ description: 'Fußnoten', prefixId: 'fn-' }));
 
   // DOMPurify: Bild-Quellen nie direkt laden, externe Links isolieren
   DOMPurify.addHook('afterSanitizeAttributes', node => {
@@ -96,6 +97,7 @@ OR.md = (() => {
     },
     /* Abschnitt ab Überschrift bis zur nächsten gleich-/höherrangigen Überschrift */
     section(body, heading) {
+      if (heading.startsWith('^')) return this.block(body, heading.slice(1));
       const want = OR.norm(heading.trim());
       const lines = body.split(/\r?\n/);
       let start = -1, level = 0, fence = false;
@@ -108,6 +110,18 @@ OR.md = (() => {
         else if (m[1].length <= level) return lines.slice(start, i).join('\n');
       }
       return start < 0 ? null : lines.slice(start).join('\n');
+    },
+    /* Block-Referenz ^id: Absatz bzw. Listenpunkt mit dieser ID */
+    block(body, id) {
+      const lines = body.split(/\r?\n/);
+      const re = new RegExp('[ \\t]\\^' + id.replace(/[^\w-]/g, '') + '[ \\t]*$');
+      const i = lines.findIndex(l => re.test(l));
+      if (i < 0) return null;
+      if (/^\s*([-*+]|\d+\.)\s/.test(lines[i])) return lines[i].replace(/^\s+/, '');
+      let a = i, b = i;
+      while (a > 0 && lines[a - 1].trim()) a--;
+      while (b < lines.length - 1 && lines[b + 1].trim()) b++;
+      return lines.slice(a, b + 1).join('\n');
     }
   };
 })();

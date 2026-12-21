@@ -17,6 +17,11 @@ page.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) requests.push
 let failed = 0;
 const check = (name, ok) => { console.log((ok ? '✓ ' : '✗ ') + name); if (!ok) failed++; };
 
+// Änderungsdaten für Sortiertest festlegen
+const sv = path.join(root, 'test/sample-vault');
+fs.utimesSync(path.join(sv, 'Besprechung 2026-12-01.md'), new Date('2026-01-01'), new Date('2026-01-01'));
+fs.utimesSync(path.join(sv, 'Referenzen.md'), new Date('2026-06-01'), new Date('2026-06-01'));
+fs.utimesSync(path.join(sv, 'Willkommen.md'), new Date('2026-12-01'), new Date('2026-12-01'));
 await page.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
 await page.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
 await page.waitForSelector('.note-title');
@@ -93,6 +98,35 @@ await page.locator('.tree-folder[data-folder="Anhänge"] > .tree-item').click();
 await page.locator('.tree-item[data-path="Anhänge/diagramm.png"]').click();
 await page.waitForSelector('.viewer img[src^="blob:"]');
 check('Bild im Viewer', true);
+
+// Fußnoten + Block-Referenzen
+await page.keyboard.press('Control+o');
+await page.fill('#switcher-input', 'referenzen');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Referenzen');
+check('Fußnoten gerendert', await page.locator('.note-body .footnotes li').count() === 2);
+const blk = await page.locator('.note-embed').textContent();
+check('Block-Embed zeigt nur ^block1', blk.includes('Sicherheit') && !blk.includes('Datenschutz'));
+await page.locator('.note-body a.internal-link[data-sub="^block1"]').first().click();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Beta');
+check('Block-Link springt zum Block', await page.locator('.flash').count() === 1);
+
+// Sortierung
+const rootFiles = () => page.$$eval('#tree > .tree-item', els => els.map(e => e.textContent));
+check('Sortierung Name A–Z', (await rootFiles()).join('|') === 'Besprechung 2026-12-01|Referenzen|Willkommen');
+await page.selectOption('#tree-sort', 'mtime-desc');
+await page.waitForTimeout(200);
+check('Sortierung Geändert neu→alt', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01');
+await page.selectOption('#tree-sort', 'name-desc');
+await page.waitForTimeout(200);
+check('Sortierung Name Z–A', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01' && (await page.$$eval('#tree > .tree-folder', e => e[0].dataset.folder)) === 'Projekte');
+await page.selectOption('#tree-sort', 'name-asc');
+await page.locator('#ribbon [data-act=search]').click();
+await page.fill('#search-input', 'projekt');
+await page.selectOption('#search-sort', 'name-asc');
+await page.waitForTimeout(300);
+const titles = await page.locator('.sr-title').allTextContents();
+check('Suchtreffer nach Name sortiert', titles.join('|') === [...titles].sort((a, b) => a.localeCompare(b, 'de')).join('|') && titles.length >= 3);
 
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
 const real = problems.filter(p => !/Content Security Policy|ERR_BLOCKED/.test(p));

@@ -67,6 +67,18 @@ OR.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTi
 
 OR.collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
+/* Vergleichsfunktion für Sortiermodi: name-asc|name-desc|mtime-desc|mtime-asc|size-desc */
+OR.sorter = (mode, nameOf, fileOf = x => x) => {
+  const byName = (a, b) => OR.collator.compare(nameOf(a), nameOf(b));
+  switch (mode) {
+    case 'name-desc': return (a, b) => byName(b, a);
+    case 'mtime-desc': return (a, b) => (fileOf(b).mtime || 0) - (fileOf(a).mtime || 0) || byName(a, b);
+    case 'mtime-asc': return (a, b) => (fileOf(a).mtime || 0) - (fileOf(b).mtime || 0) || byName(a, b);
+    case 'size-desc': return (a, b) => (fileOf(b).size || 0) - (fileOf(a).size || 0) || byName(a, b);
+    default: return byName;
+  }
+};
+
 /* Kleiner IndexedDB-Speicher – nur für das Verzeichnis-Handle, nie für Inhalte */
 OR.idb = {
   _db: null,

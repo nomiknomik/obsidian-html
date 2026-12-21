@@ -15,6 +15,7 @@ const parts = [
   `const OR_BUILD = ${JSON.stringify(build)};`,
   r('node_modules/dompurify/dist/purify.min.js'),
   r('node_modules/marked/lib/marked.umd.js'),
+  r('node_modules/marked-footnote/dist/index.umd.js'),
   ...fs.readdirSync(path.join(root, 'src/js')).sort().map(f => r('src/js/' + f))
 ];
 const js = parts.join('\n;\n').replace(/<\/script/gi, '<\\/script').replace(/\/\/# sourceMappingURL=.*$/gm, '');

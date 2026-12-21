@@ -25,7 +25,11 @@
   <aside id="left" aria-label="Linke Seitenleiste">
     <div class="pane-tabs"><button data-tab="files" class="active">Dateien</button><button data-tab="search">Suche</button></div>
     <section id="pane-files" class="pane active">
-      <div class="pane-title"><span id="vault-name">Kein Vault</span><button id="collapse-all" title="Alle einklappen">⇤</button></div>
+      <div class="pane-title"><span id="vault-name">Kein Vault</span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
+          <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+          <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
+          <option value="size-desc">Größe (groß → klein)</option>
+        </select><button id="collapse-all" title="Alle einklappen">⇤</button></span></div>
       <div id="tree" role="tree"></div>
     </section>
     <section id="pane-search" class="pane">
@@ -40,7 +44,10 @@
           <li>Umlaute/Akzente egal, Tippfehler werden toleriert</li>
         </ul>
       </details>
-      <div id="search-info" class="muted"></div>
+      <div class="search-bar"><div id="search-info" class="muted"></div><select id="search-sort" title="Sortierung der Treffer">
+        <option value="score">Relevanz</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+        <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
+      </select></div>
       <div id="search-results"></div>
     </section>
   </aside>
