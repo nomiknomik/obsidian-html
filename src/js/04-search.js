@@ -1,39 +1,214 @@
-/* Suche: Volltext mit Operatoren, Umlaut-/Tippfehlertoleranz, Fuzzy-Schnellwechsler */
+/* Suche im Obsidian-Stil:
+ *   wort1 wort2 (UND) · wort1 OR wort2 · -ausschluss · "phrase" · (gruppen) · /regex/
+ *   file: path: content: tag: line: block: section: task: task-todo: task-done: match-case: ignore-case:
+ *   [eigenschaft] [eigenschaft:wert] · #tag (Kurzform für tag:)
+ * Umlaut-/Akzent-tolerant, Tippfehler-Rückfall wenn exakt nichts gefunden wird. */
 OR.Search = class {
+  static OPS = ['file', 'path', 'content', 'tag', 'line', 'block', 'section', 'task', 'task-todo', 'task-done', 'match-case', 'ignore-case'];
+
   constructor(vault) {
     this.vault = vault;
-    this.docs = [];
-    const vocab = new Set();
-    for (const n of vault.notes.values()) {
+    this._docs = null;
+    this._vocab = null;
+  }
+
+  /* Index wird erst bei Bedarf gebaut (schneller Start) */
+  get docs() {
+    if (this._docs) return this._docs;
+    this._docs = [];
+    for (const n of this.vault.notes.values()) {
       const plain = n.body.replace(/%%[\s\S]*?%%/g, '')
-        .replace(/!?\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, p, h, al) => al || p || (h || '').slice(1))   // [[Ziel#X|Alias]] → Alias/Ziel
+        .replace(/!?\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, p, h, al) => al || p || (h || '').slice(1))
         .replace(/\[\^[^\]]+\]:?/g, '')
         .replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|==|~~/g, '').replace(/[ \t]\^[\w-]+$/gm, '');
-      const d = {
-        path: n.path, note: n, plain,
+      this._docs.push({
+        path: n.path, note: n, plain, raw: n.body,
         title: OR.norm(n.title), pathN: OR.norm(n.path),
         aliases: n.aliases.map(OR.norm), tags: n.tags.map(t => OR.norm(t)),
         heads: OR.norm(n.headings.map(h => h.text).join('\n')),
         body: OR.norm(plain)
-      };
-      this.docs.push(d);
-      for (const w of d.body.split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3 && w.length <= 40) vocab.add(w);
-      for (const w of d.title.split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3) vocab.add(w);
+      });
     }
-    this.vocab = [...vocab];
+    return this._docs;
+  }
+
+  get vocab() {
+    if (this._vocab) return this._vocab;
+    const v = new Set();
+    for (const d of this.docs) {
+      for (const w of d.body.split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3 && w.length <= 40) v.add(w);
+      for (const w of d.title.split(/[^\p{L}\p{N}]+/u)) if (w.length >= 3) v.add(w);
+    }
+    return (this._vocab = [...v]);
+  }
+
+  /* ---------- Parser ---------- */
+  static tokenize(q) {
+    const out = [];
+    const re = /\s*(?:(\()|(\))|("(?:[^"\\]|\\.)*"?)|(\/(?:[^/\\]|\\.)+\/)|(\[[^\]]*\]?)|(-)(?=\S)|([^\s()"]+))/gy;
+    let m;
+    while ((m = re.exec(q)) && m[0]) {
+      if (m[1]) out.push({ k: '(' });
+      else if (m[2]) out.push({ k: ')' });
+      else if (m[3]) out.push({ k: 'phrase', v: m[3].replace(/^"|"$/g, '').replace(/\\"/g, '"') });
+      else if (m[4]) out.push({ k: 'regex', v: m[4].slice(1, -1) });
+      else if (m[5]) out.push({ k: 'prop', v: m[5].replace(/^\[|\]$/g, '') });
+      else if (m[6]) out.push({ k: '-' });
+      else out.push({ k: 'word', v: m[7] });
+    }
+    return out;
   }
 
   static parse(q) {
-    const out = { terms: [], tags: [], paths: [], files: [] };
-    for (const m of q.matchAll(/(-?)(?:(tag|path|file):)?(?:"([^"]+)"|(\S+))/gi)) {
-      const neg = !!m[1], op = (m[2] || '').toLowerCase(), val = OR.norm((m[3] ?? m[4] ?? '').trim());
-      if (!val) continue;
-      if (op === 'tag') out.tags.push({ v: val.replace(/^#/, ''), neg });
-      else if (op === 'path') out.paths.push({ v: val, neg });
-      else if (op === 'file') out.files.push({ v: val, neg });
-      else if (!m[3] && val.startsWith('#') && val.length > 1) out.tags.push({ v: val.slice(1), neg });
-      else out.terms.push({ v: val, neg, phrase: !!m[3] });
+    const toks = OR.Search.tokenize(q);
+    let i = 0;
+    const peek = () => toks[i];
+    const isOr = t => t?.k === 'word' && t.v === 'OR';
+    const orExpr = () => {
+      const c = [andExpr()];
+      while (isOr(peek())) { i++; c.push(andExpr()); }
+      const f = c.filter(Boolean);
+      return f.length > 1 ? { t: 'or', c: f } : f[0] || null;
+    };
+    const andExpr = () => {
+      const c = [];
+      while (i < toks.length && peek().k !== ')' && !isOr(peek())) { const u = unary(); if (u) c.push(u); }
+      return c.length > 1 ? { t: 'and', c } : c[0] || null;
+    };
+    const unary = () => {
+      if (peek()?.k === '-') { i++; const u = unary(); return u ? { t: 'not', c: u } : null; }
+      return primary();
+    };
+    const group = () => { i++; const e = orExpr(); if (peek()?.k === ')') i++; return e; };
+    const opArg = () => {
+      const tk = peek();
+      if (!tk || tk.k === ')') return null;
+      if (tk.k === '(') return group();
+      i++;
+      return leaf(tk);
+    };
+    const leaf = tk => {
+      if (tk.k === 'phrase') return tk.v ? { t: 'text', v: tk.v, phrase: true } : null;
+      if (tk.k === 'regex') { try { return { t: 'regex', re: new RegExp(tk.v, 'i') }; } catch { return { t: 'text', v: tk.v }; } }
+      if (tk.k === 'prop') { const ci = tk.v.indexOf(':'); return { t: 'prop', key: (ci < 0 ? tk.v : tk.v.slice(0, ci)).trim(), val: ci < 0 ? null : tk.v.slice(ci + 1).trim().replace(/^"|"$/g, '') }; }
+      if (tk.k !== 'word') return null;
+      const m = /^([a-z-]+):(.*)$/i.exec(tk.v);
+      if (m && OR.Search.OPS.includes(m[1].toLowerCase())) {
+        const a = m[2] ? leaf({ k: 'word', v: m[2] }) : opArg(); // "file:abc" oder "file: (…)", "file:"…""
+        return a ? { t: 'op', op: m[1].toLowerCase(), c: a } : null;
+      }
+      if (tk.v.startsWith('#') && tk.v.length > 1) return { t: 'op', op: 'tag', c: { t: 'text', v: tk.v.slice(1) } };
+      return { t: 'text', v: tk.v };
+    };
+    const primary = () => {
+      const tk = peek();
+      if (tk.k === '(') return group();
+      i++;
+      return leaf(tk);
+    };
+    return toks.length ? orExpr() : null;
+  }
+
+  /* ---------- Auswertung ---------- */
+  static units(raw, kind) {
+    if (kind === 'line') return raw.split(/\r?\n/);
+    if (kind === 'block') return raw.split(/\r?\n[ \t]*\r?\n/);
+    if (kind === 'section') return raw.split(/\r?\n(?=#{1,6}[ \t])/);
+    const tasks = raw.split(/\r?\n/).filter(l => /^\s*(?:[-*+]|\d+\.)\s+\[.\]/.test(l));
+    if (kind === 'task-todo') return tasks.filter(l => /\[ \]/.test(l));
+    if (kind === 'task-done') return tasks.filter(l => !/\[ \]/.test(l));
+    return tasks;
+  }
+
+  /* scope = null: ganze Notiz (Titel/Alias/Tags/Überschriften/Text); sonst {raw, norm, cs} */
+  ev(n, d, scope, ctx) {
+    switch (n.t) {
+      case 'and': return n.c.every(x => this.ev(x, d, scope, ctx));
+      case 'or': { let ok = false; for (const x of n.c) if (this.ev(x, d, scope, ctx)) ok = true; return ok; }
+      case 'not': return !this.ev(n.c, d, scope, { score: 0, hits: [], fuzzy: false, used: new Set() });
+      case 'text': return this.text(n, d, scope, ctx);
+      case 'regex': {
+        const re = scope?.cs ? new RegExp(n.re.source) : n.re;
+        const m = re.exec(scope ? scope.raw : d.note.title + '\n' + d.plain);
+        if (m) { ctx.score += 3; if (m[0]) ctx.hits.push(OR.norm(m[0])); }
+        return !!m;
+      }
+      case 'prop': {
+        const fm = d.note.fm || {};
+        const key = Object.keys(fm).find(k => k.toLowerCase() === n.key.toLowerCase());
+        if (key == null) return false;
+        if (!n.val) return true;
+        const want = OR.norm(n.val);
+        const ok = (Array.isArray(fm[key]) ? fm[key] : [fm[key]]).some(v => OR.norm(String(v)).includes(want));
+        if (ok) ctx.score += 5;
+        return ok;
+      }
+      case 'op': return this.op(n, d, scope, ctx);
     }
+    return false;
+  }
+
+  op(n, d, scope, ctx) {
+    const sub = (raw, cs) => ({ raw, norm: cs ? raw : OR.norm(raw), cs });
+    switch (n.op) {
+      case 'file': { const ok = this.ev(n.c, d, sub(OR.basename(d.path), scope?.cs), ctx); if (ok) ctx.score += 10; return ok; }
+      case 'path': return this.ev(n.c, d, sub(d.path, scope?.cs), ctx);
+      case 'content': return this.ev(n.c, d, sub(d.plain, scope?.cs), ctx);
+      case 'tag': {
+        const words = this.words(n.c).map(w => w.replace(/^#/, ''));
+        const ok = words.length > 0 && words.every(w => d.tags.some(t => t === w || t.startsWith(w + '/')));
+        if (ok) ctx.score += 6;
+        return ok;
+      }
+      case 'match-case': return this.ev(n.c, d, sub(scope ? scope.raw : d.note.title + '\n' + d.plain, true), ctx);
+      case 'ignore-case': return this.ev(n.c, d, scope ? sub(scope.raw) : null, ctx);
+      default: { // line, block, section, task, task-todo, task-done: alle Bedingungen in derselben Einheit
+        for (const u of OR.Search.units(scope ? scope.raw : d.raw, n.op)) {
+          const tmp = { ...ctx, score: 0, hits: [] };
+          if (this.ev(n.c, d, sub(u, scope?.cs), tmp)) { ctx.score += tmp.score + 2; ctx.hits.push(...tmp.hits); return true; }
+        }
+        return false;
+      }
+    }
+  }
+
+  words(n) {
+    if (!n) return [];
+    if (n.t === 'text') return [OR.norm(n.v)];
+    if (n.t === 'and' || n.t === 'or') return n.c.flatMap(x => this.words(x));
+    if (n.t === 'op' && n.op === 'tag') return this.words(n.c);
+    return [];
+  }
+
+  text(n, d, scope, ctx) {
+    if (scope) {
+      const ok = scope.norm.includes(scope.cs ? n.v : OR.norm(n.v));
+      if (ok) { ctx.score += 1; ctx.hits.push(OR.norm(n.v)); }
+      return ok;
+    }
+    const w = OR.norm(n.v);
+    const s = this.scoreWord(d, w);
+    if (s > 0) { ctx.score += s; ctx.hits.push(w); return true; }
+    if (!ctx.fuzzy || n.phrase) return false;
+    let best = 0, bw = null;
+    for (const f of this.expand(w)) { const fs = this.scoreWord(d, f) * 0.5; if (fs > best) { best = fs; bw = f; } }
+    if (best > 0) { ctx.score += best; ctx.hits.push(bw); ctx.used.add(bw); return true; }
+    return false;
+  }
+
+  /* Ähnliche Wörter aus dem Vokabular (Tippfehler), mit Cache */
+  expand(w) {
+    this._exp ||= new Map();
+    if (this._exp.has(w)) return this._exp.get(w);
+    const out = [];
+    if (w.length >= 4 && !/\s/.test(w)) {
+      const max = w.length >= 8 ? 2 : 1;
+      for (const v of this.vocab) {
+        if (v === w || v.includes(w)) continue;
+        if (OR.Search.lev(w, v, max) <= max) { out.push(v); if (out.length >= 12) break; }
+      }
+    }
+    this._exp.set(w, out);
     return out;
   }
 
@@ -52,54 +227,10 @@ OR.Search = class {
     return prev[b.length];
   }
 
-  /* Ähnliche Wörter aus dem Vokabular (Tippfehler) */
-  expand(term) {
-    if (term.phrase || term.v.length < 4 || /\s/.test(term.v)) return [];
-    const max = term.v.length >= 8 ? 2 : 1;
-    const out = [];
-    for (const w of this.vocab) {
-      if (w === term.v || w.includes(term.v)) continue;
-      if (OR.Search.lev(term.v, w, max) <= max) { out.push(w); if (out.length >= 12) break; }
-    }
-    return out;
-  }
-
   static count(hay, needle, cap = 20) {
     let n = 0, i = hay.indexOf(needle);
     while (i >= 0 && n < cap) { n++; i = hay.indexOf(needle, i + needle.length); }
     return n;
-  }
-
-  search(q, limit = 300) {
-    const p = OR.Search.parse(q);
-    const pos = p.terms.filter(t => !t.neg);
-    if (!pos.length && !p.tags.some(t => !t.neg) && !p.paths.length && !p.files.length) return { results: [], fuzzy: [] };
-    const variants = pos.map(t => ({ t, words: [t.v], fuzzy: [] }));
-    const results = [];
-    const usedFuzzy = new Set();
-    const tagOk = (d, tg) => d.tags.some(x => x === tg.v || x.startsWith(tg.v + '/'));
-    for (const d of this.docs) {
-      if (p.tags.some(tg => tagOk(d, tg) === tg.neg)) continue;
-      if (p.paths.some(x => d.pathN.includes(x.v) === x.neg)) continue;
-      if (p.files.some(x => d.title.includes(x.v) === x.neg)) continue;
-      if (p.terms.some(t => t.neg && (d.body.includes(t.v) || d.title.includes(t.v)))) continue;
-      let score = 0, ok = true;
-      const hits = [];
-      for (const vr of variants) {
-        const s = this.scoreWord(d, vr.t.v);
-        if (s > 0) { score += s; hits.push(vr.t.v); continue; }
-        if (!vr.fuzzyDone) { vr.fuzzy = this.expand(vr.t); vr.fuzzyDone = true; }
-        let best = 0, bw = null;
-        for (const w of vr.fuzzy) { const fs = this.scoreWord(d, w) * 0.5; if (fs > best) { best = fs; bw = w; } }
-        if (best > 0) { score += best; hits.push(bw); usedFuzzy.add(bw); } else { ok = false; break; }
-      }
-      if (!ok) continue;
-      if (!pos.length) score = 1;
-      if (pos.length && pos.every(t => d.title.includes(t.v))) score += 15;
-      results.push({ path: d.path, score, hits, doc: d });
-    }
-    results.sort((a, b) => b.score - a.score || OR.collator.compare(a.path, b.path));
-    return { results: results.slice(0, limit), fuzzy: [...usedFuzzy], total: results.length };
   }
 
   scoreWord(d, w) {
@@ -110,8 +241,24 @@ OR.Search = class {
     if (d.heads.includes(w)) s += 5;
     const c = OR.Search.count(d.body, w);
     if (c) s += 1 + Math.log2(1 + c);
-    if (!s && d.pathN.includes(w)) s += 2;
     return s;
+  }
+
+  search(q, limit = 300) {
+    const ast = OR.Search.parse(q);
+    if (!ast) return { results: [], fuzzy: [], total: 0 };
+    const run = fuzzy => {
+      const used = new Set(), res = [];
+      for (const d of this.docs) {
+        const ctx = { score: 0, hits: [], fuzzy, used };
+        if (this.ev(ast, d, null, ctx)) res.push({ path: d.path, score: ctx.score || 1, hits: [...new Set(ctx.hits)], doc: d });
+      }
+      return { res, used };
+    };
+    let { res, used } = run(false);
+    if (!res.length) ({ res, used } = run(true)); // Tippfehler-Rückfall nur, wenn exakt nichts passt
+    res.sort((a, b) => b.score - a.score || OR.collator.compare(a.path, b.path));
+    return { results: res.slice(0, limit), fuzzy: [...used], total: res.length };
   }
 
   snippets(doc, words, max = 3, radius = 60) {
