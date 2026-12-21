@@ -14,30 +14,31 @@
 <body>
 <div id="app" class="no-vault">
   <nav id="ribbon" aria-label="Werkzeuge">
-    <button data-act="files" title="Dateien">📁</button>
-    <button data-act="search" title="Suche (Strg+Umschalt+F)">🔍</button>
-    <button data-act="switcher" title="Schnellwechsler (Strg+O / Strg+K)">⚡</button>
-    <button data-act="graph" title="Globaler Graph">🕸</button>
+    <button data-act="files" title="Dateien"><i data-icon="folder"></i></button>
+    <button data-act="search" title="Suche (Strg+Umschalt+F)"><i data-icon="search"></i></button>
+    <button data-act="bookmarks" title="Lesezeichen"><i data-icon="bookmark"></i></button>
+    <button data-act="switcher" title="Schnellwechsler (Strg+O / Strg+K)"><i data-icon="bolt"></i></button>
+    <button data-act="graph" title="Globaler Graph (Strg+G)"><i data-icon="graph"></i></button>
     <div class="spacer"></div>
-    <button data-act="open" title="Vault öffnen">📂</button>
-    <button data-act="reload" title="Vault neu einlesen">⟳</button>
-    <button data-act="theme" title="Hell/Dunkel">◐</button>
-    <button data-act="about" title="Über &amp; Updates">ⓘ</button>
+    <button data-act="open" title="Vault öffnen"><i data-icon="folder-open"></i></button>
+    <button data-act="reload" title="Vault neu einlesen"><i data-icon="reload"></i></button>
+    <button data-act="theme" title="Hell/Dunkel"><i data-icon="contrast"></i></button>
+    <button data-act="about" title="Über &amp; Updates"><i data-icon="info"></i></button>
   </nav>
 
   <aside id="left" aria-label="Linke Seitenleiste">
     <div class="pane-tabs"><button data-tab="files" class="active">Dateien</button><button data-tab="search">Suche</button><button data-tab="bookmarks">Lesezeichen</button></div>
     <section id="pane-files" class="pane active">
-      <div class="pane-title"><span id="vault-name">Kein Vault</span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
+      <div class="pane-title"><span class="vault-title"><i data-icon="folder"></i><span id="vault-name">Kein Vault</span></span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
           <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
           <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
           <option value="size-desc">Größe (groß → klein)</option>
-        </select><button id="collapse-all" title="Alle einklappen">⇤</button></span></div>
+        </select><button id="collapse-all" class="icon-btn" title="Alle einklappen"><i data-icon="collapse"></i></button></span></div>
       <div id="tree" role="tree"></div>
     </section>
     <section id="pane-bookmarks" class="pane"><div id="bookmarks"></div></section>
     <section id="pane-search" class="pane">
-      <input id="search-input" type="search" placeholder="Suchen …" autocomplete="off" spellcheck="false">
+      <div class="search-field"><i data-icon="search"></i><input id="search-input" type="search" placeholder="Suchen …" autocomplete="off" spellcheck="false"></div>
       <details class="search-help"><summary>Suchoptionen (wie Obsidian)</summary>
         <div class="ops">
           <button data-op="file:" title="Dateiname">file:</button><button data-op="path:" title="Pfad">path:</button>
@@ -66,11 +67,11 @@
   <main id="main">
     <div id="tabbar" role="tablist"></div>
     <header id="view-header">
-      <button id="btn-back" title="Zurück (Alt+←)">‹</button>
-      <button id="btn-fwd" title="Vor (Alt+→)">›</button>
+      <button id="btn-back" class="icon-btn" title="Zurück (Alt+←)"><i data-icon="chevron-left"></i></button>
+      <button id="btn-fwd" class="icon-btn" title="Vor (Alt+→)"><i data-icon="chevron-right"></i></button>
       <div id="crumbs"></div>
-      <button id="toggle-left" title="Linke Seitenleiste">⫷</button>
-      <button id="toggle-right" title="Rechte Seitenleiste">⫸</button>
+      <button id="toggle-left" class="icon-btn" title="Linke Seitenleiste"><i data-icon="sidebar-left"></i></button>
+      <button id="toggle-right" class="icon-btn" title="Rechte Seitenleiste"><i data-icon="sidebar-right"></i></button>
     </header>
     <div id="view" tabindex="-1">
       <div id="welcome">
@@ -82,9 +83,9 @@
         <label class="secondary file-btn" for="dir-input">Alternativ: Ordner einlesen (Kompatibilitätsmodus)</label>
         <p id="load-status" class="muted"></p>
         <ul class="privacy">
-          <li>🔒 Nur-Lesen-Zugriff, keine Änderungen am Vault</li>
-          <li>🛡 Kein Datenversand, keine Telemetrie, keine externen Bilder</li>
-          <li>🧹 Inhalte werden nicht im Browser gespeichert</li>
+          <li><i data-icon="lock"></i>Nur-Lesen-Zugriff, keine Änderungen am Vault</li>
+          <li><i data-icon="shield"></i>Kein Datenversand, keine Telemetrie, keine externen Bilder</li>
+          <li><i data-icon="eye-off"></i>Inhalte werden nicht im Browser gespeichert</li>
         </ul>
       </div>
     </div>
@@ -92,15 +93,15 @@
 
   <aside id="right" aria-label="Rechte Seitenleiste">
     <section class="rp">
-      <h3>Lokaler Graph <select id="graph-depth" title="Tiefe"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></h3>
+      <h3><span><i data-icon="graph"></i>Lokaler Graph</span> <select id="graph-depth" title="Tiefe"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></h3>
       <canvas id="local-graph"></canvas>
     </section>
-    <section class="rp"><h3>Gliederung</h3><div id="outline"></div></section>
-    <section class="rp"><h3>Rückverweise <span id="bl-count" class="count"></span></h3><div id="backlinks"></div></section>
-    <section class="rp"><h3>Ausgehende Links <span id="ol-count" class="count"></span></h3><div id="outlinks"></div></section>
+    <section class="rp"><h3><span><i data-icon="outline"></i>Gliederung</span></h3><div id="outline"></div></section>
+    <section class="rp"><h3><span><i data-icon="backlink"></i>Rückverweise</span> <span id="bl-count" class="count"></span></h3><div id="backlinks"></div></section>
+    <section class="rp"><h3><span><i data-icon="link"></i>Ausgehende Links</span> <span id="ol-count" class="count"></span></h3><div id="outlinks"></div></section>
   </aside>
 
-  <footer id="status"><span id="st-left"></span><span id="st-right">🔒 Lokal · Nur-Lesen</span></footer>
+  <footer id="status"><span id="st-left"></span><span id="st-right"><i data-icon="lock"></i>Lokal · Nur-Lesen</span></footer>
 </div>
 
 <div id="switcher" class="modal" hidden>
@@ -123,7 +124,7 @@
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>
-<div id="update-banner" hidden><span id="update-text"></span><button id="update-action" class="primary"></button><button id="update-close" title="Später">×</button></div>
+<div id="update-banner" hidden><i data-icon="update"></i><span id="update-text"></span><button id="update-action" class="primary"></button><button id="update-close" class="icon-btn" title="Später"><i data-icon="close"></i></button></div>
 <input id="dir-input" type="file" webkitdirectory multiple hidden>
 <script>{{JS}}</script>
 </body>

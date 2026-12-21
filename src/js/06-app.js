@@ -5,12 +5,13 @@
   const view = $('#view'), welcome = $('#welcome');
 
   const CALLOUTS = {
-    note: ['✎', '#448aff'], info: ['ℹ', '#00b8d4'], todo: ['☑', '#448aff'], abstract: ['☰', '#00b0ff'], summary: ['☰', '#00b0ff'], tldr: ['☰', '#00b0ff'],
-    tip: ['🔥', '#00bfa5'], hint: ['🔥', '#00bfa5'], important: ['🔥', '#00bfa5'], success: ['✓', '#08b94e'], check: ['✓', '#08b94e'], done: ['✓', '#08b94e'],
-    question: ['?', '#e0ac00'], help: ['?', '#e0ac00'], faq: ['?', '#e0ac00'], warning: ['⚠', '#ec7500'], caution: ['⚠', '#ec7500'], attention: ['⚠', '#ec7500'],
-    failure: ['✗', '#e93147'], fail: ['✗', '#e93147'], missing: ['✗', '#e93147'], danger: ['⚡', '#e93147'], error: ['⚡', '#e93147'], bug: ['🐞', '#e93147'],
-    example: ['▤', '#7c4dff'], quote: ['❝', '#9e9e9e'], cite: ['❝', '#9e9e9e']
+    note: ['pencil', '#448aff'], info: ['info', '#00b8d4'], todo: ['clipboard', '#448aff'], abstract: ['list', '#00b0ff'], summary: ['list', '#00b0ff'], tldr: ['list', '#00b0ff'],
+    tip: ['flame', '#00bfa5'], hint: ['flame', '#00bfa5'], important: ['flame', '#00bfa5'], success: ['check-circle', '#08b94e'], check: ['check-circle', '#08b94e'], done: ['check-circle', '#08b94e'],
+    question: ['question', '#e0ac00'], help: ['question', '#e0ac00'], faq: ['question', '#e0ac00'], warning: ['warning', '#ec7500'], caution: ['warning', '#ec7500'], attention: ['warning', '#ec7500'],
+    failure: ['x-circle', '#e93147'], fail: ['x-circle', '#e93147'], missing: ['x-circle', '#e93147'], danger: ['bolt', '#e93147'], error: ['bolt', '#e93147'], bug: ['bug', '#e93147'],
+    example: ['list', '#7c4dff'], quote: ['quote', '#9e9e9e'], cite: ['quote', '#9e9e9e']
   };
+  OR.hydrateIcons();
 
   /* ---------- Vault laden ---------- */
   const loadStatus = $('#load-status');
@@ -46,7 +47,7 @@
     $('#vault-name').textContent = v.name;
     document.title = v.name + ' – Obsidian Reader';
     renderTree();
-    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ⚠ ${v.failed.length} nicht lesbar` : '');
+    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '');
     if (v.failed.length) console.warn('Nicht lesbare Dateien:', v.failed);
     // Suchindex erst nach der ersten Anzeige im Leerlauf aufbauen
     (window.requestIdleCallback || setTimeout)(() => { if (app.search?.vault === v) app.search.docs; }, { timeout: 3000 });
@@ -103,7 +104,7 @@
       for (const name of dirNames) {
         const p = prefix ? prefix + '/' + name : name;
         const wrap = el('div', { class: 'tree-folder' + (app.folderOpen.has(p) ? ' open' : ''), 'data-folder': p });
-        const head = el('div', { class: 'tree-item', role: 'treeitem' }, el('span', { class: 'arrow', text: '▶' }), el('span', { text: name }));
+        const head = el('div', { class: 'tree-item', role: 'treeitem' }, el('span', { class: 'arrow' }, OR.icon('chevron-right')), el('span', { text: name }));
         const kids = el('div', { class: 'tree-children' });
         let built = false;
         const fill = () => { if (!built) { kids.append(build(node.dirs.get(name), p)); built = true; } };
@@ -114,7 +115,7 @@
       for (const f of node.files.sort(OR.sorter(mode, f => f.kind === 'note' ? OR.stem(f.name) : f.name))) {
         const label = f.kind === 'note' ? OR.stem(f.name) : f.name;
         const item = el('div', { class: 'tree-item f-' + f.kind, 'data-path': f.path, role: 'treeitem', title: f.path },
-          el('span', { class: 'arrow' }), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
+          el('span', { class: 'arrow' }), OR.icon(OR.fileIcon(f.kind)), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
         item.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(f.path);
         frag.append(item);
       }
@@ -231,8 +232,9 @@
         first = false; titleFrag.append(node); node = next;
       }
       if (node && node.nodeName === 'BR') node.remove();
-      const title = el('div', { class: 'callout-title' }, el('span', { text: icon }));
-      title.append(titleFrag.textContent.trim() ? titleFrag : type.charAt(0).toUpperCase() + type.slice(1));
+      const title = el('div', { class: 'callout-title' }, OR.icon(icon));
+      title.append(el('span', {}, titleFrag.textContent.trim() ? titleFrag : type.charAt(0).toUpperCase() + type.slice(1)));
+      if (m[2]) title.append(OR.icon('chevron-down', 'fold'));
       if (!p.textContent.trim() && !p.querySelector('img,.embed-ph')) p.remove();
       const bodyEl = el('div', { class: 'callout-body' }, ...bq.childNodes);
       const c = el('div', { class: 'callout' + (m[2] ? ' foldable' : '') + (m[2] === '-' ? ' folded' : ''), 'data-callout': type }, title, bodyEl);
@@ -261,7 +263,7 @@
     // Bilder mit lokaler Quelle
     for (const img of $$('img[data-vault-src]', root)) {
       const p = app.vault.resolve(img.dataset.vaultSrc, from);
-      if (p) img.src = await app.vault.url(p); else img.replaceWith(el('span', { class: 'embed-missing', text: '⚠ Bild nicht gefunden: ' + img.dataset.vaultSrc }));
+      if (p) img.src = await app.vault.url(p); else img.replaceWith(el('span', { class: 'embed-missing' }, OR.icon('warning'), 'Bild nicht gefunden: ' + img.dataset.vaultSrc));
     }
     // Embeds
     for (const ph of $$('.embed-ph', root)) await embed(ph, from, depth);
@@ -275,7 +277,7 @@
   async function embed(ph, from, depth) {
     const { embed: link, sub, alias } = ph.dataset;
     const p = link ? app.vault.resolve(link, from) : from;
-    if (!p) { ph.replaceWith(el('span', { class: 'embed-missing', text: '⚠ Nicht gefunden: ' + link })); return; }
+    if (!p) { ph.replaceWith(el('span', { class: 'embed-missing' }, OR.icon('warning'), 'Nicht gefunden: ' + link)); return; }
     const f = app.vault.files.get(p);
     const size = /^(\d+)(?:x(\d+))?$/.exec(alias || '');
     if (f.kind === 'image') {
@@ -287,21 +289,21 @@
       const page = /page=(\d+)/.exec(sub || '');
       ph.replaceWith(el('div', { class: 'embed pdf' },
         el('iframe', { class: 'pdf-embed', src: u + (page ? '#page=' + page[1] : ''), title: f.name }),
-        el('div', { class: 'pdf-actions' }, el('a', { href: u, target: '_blank', rel: 'noopener', text: '↗ ' + f.name + ' in neuem Tab öffnen' }))));
+        el('div', { class: 'pdf-actions' }, el('a', { href: u, target: '_blank', rel: 'noopener' }, OR.icon('external'), f.name + ' in neuem Tab öffnen'))));
     } else if (f.kind === 'audio' || f.kind === 'video') {
       ph.replaceWith(el(f.kind, { class: 'media-embed', controls: true, src: await app.vault.url(p) }));
     } else if (f.kind === 'note') {
       if (depth >= 3) { ph.replaceWith(linkEl({ path: link, sub, alias: OR.stem(p) })); return; }
       const n = app.vault.notes.get(p);
       const src = sub ? OR.md.section(n.body, sub) : n.body;
-      const box = el('div', { class: 'embed note-embed' }, el('div', { class: 'embed-title' }, el('a', { class: 'internal-link', href: '#', 'data-href': p, 'data-sub': sub, 'data-target': p, text: '⧉ ' + OR.stem(p) + (sub ? ' › ' + sub : '') })));
+      const box = el('div', { class: 'embed note-embed' }, el('div', { class: 'embed-title' }, el('a', { class: 'internal-link', href: '#', 'data-href': p, 'data-sub': sub, 'data-target': p }, OR.icon('embed'), OR.stem(p) + (sub ? ' › ' + sub : ''))));
       const inner = el('div');
       inner.append(src == null ? el('span', { class: 'embed-missing', text: 'Abschnitt nicht gefunden: ' + sub }) : OR.md.render(prep(src)));
       box.append(inner);
       ph.replaceWith(box);
       await post(inner, p, depth + 1);
     } else {
-      ph.replaceWith(el('span', { class: 'embed-missing', text: '📎 ' + f.name }));
+      ph.replaceWith(el('span', { class: 'embed-missing' }, OR.icon('file'), f.name));
     }
   }
 
@@ -309,9 +311,9 @@
     const u = await app.vault.url(f.path);
     const box = el('div', { class: 'viewer' });
     if (f.kind === 'image') box.append(el('img', { src: u, alt: f.name }));
-    else if (f.kind === 'pdf') box.append(el('a', { href: u, target: '_blank', rel: 'noopener', text: '↗ In neuem Tab öffnen' }), el('iframe', { src: u, title: f.name }));
+    else if (f.kind === 'pdf') box.append(el('a', { href: u, target: '_blank', rel: 'noopener' }, OR.icon('external'), 'In neuem Tab öffnen'), el('iframe', { src: u, title: f.name }));
     else if (f.kind === 'audio' || f.kind === 'video') box.append(el(f.kind, { src: u, controls: true }));
-    else box.append(el('p', { class: 'muted', text: `„${f.name}“ kann nicht angezeigt werden (Dateityp .${f.ext}).` }), el('a', { href: u, download: f.name, text: '⬇ Datei herunterladen' }));
+    else box.append(el('p', { class: 'muted', text: `„${f.name}“ kann nicht angezeigt werden (Dateityp .${f.ext}).` }), el('a', { href: u, download: f.name }, OR.icon('download'), 'Datei herunterladen'));
     view.replaceChildren(box);
   }
 
@@ -354,12 +356,12 @@
     const outs = n ? n.links.filter(l => l.path) : [];
     const seen = new Set();
     const items = [];
-    for (const l of outs) { const k = l.resolved || '?' + l.path; if (seen.has(k)) continue; seen.add(k); items.push(l.resolved ? linkItem(l.resolved) : el('div', { class: 'link-item missing', text: '∅ ' + l.path })); }
+    for (const l of outs) { const k = l.resolved || '?' + l.path; if (seen.has(k)) continue; seen.add(k); items.push(l.resolved ? linkItem(l.resolved) : el('div', { class: 'link-item missing', title: 'Nicht vorhanden' }, OR.icon('file'), l.path)); }
     $('#ol-count').textContent = items.length;
     $('#outlinks').replaceChildren(...items);
     localGraph();
   }
-  const linkItem = p => { const d = el('div', { class: 'link-item', text: OR.stem(p), title: p }); d.onclick = () => go(p); return d; };
+  const linkItem = p => { const d = el('div', { class: 'link-item', title: p }, OR.icon(OR.fileIcon(app.vault.files.get(p)?.kind)), el('span', { text: app.vault.files.get(p)?.kind === 'note' ? OR.stem(p) : OR.basename(p) })); d.onclick = () => go(p); return d; };
 
   function neighbors(p) {
     const s = new Set([...(app.vault.notes.get(p)?.out || [])].filter(q => app.vault.notes.has(q)));
@@ -562,11 +564,11 @@
     $('#tabbar').replaceChildren(...app.tabs.map((t, i) => {
       const d = el('div', { class: 'tab' + (i === app.tab ? ' active' : ''), role: 'tab', title: t.path || '' },
         el('span', { text: tabLabel(t.path) }),
-        app.tabs.length > 1 ? el('button', { class: 'tab-x', title: 'Schließen', text: '×', onclick: e => { e.stopPropagation(); closeTab(i); } }) : null);
+        app.tabs.length > 1 ? el('button', { class: 'tab-x', title: 'Schließen', onclick: e => { e.stopPropagation(); closeTab(i); } }, OR.icon('close')) : null);
       d.onclick = () => activateTab(i);
       d.onauxclick = e => { if (e.button === 1) closeTab(i); };
       return d;
-    }), el('button', { class: 'tab-new', title: 'Neuer Tab', text: '+', onclick: () => openTab(app.tabs[app.tab]?.path) }));
+    }), el('button', { class: 'tab-new', title: 'Neuer Tab', onclick: () => openTab(app.tabs[app.tab]?.path) }, OR.icon('plus')));
     $('#tabbar .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function saveTabs() { if (app.vault) OR.store.set('tabs.' + app.vault.name, { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab }); }
@@ -582,7 +584,7 @@
     if (p === '#graph') showGraph(); else if (p) go(p);
   }
   function openTab(path, sub = '') {
-    app.tabs.splice(app.tab + 1, 0, { path: null });
+    app.tabs.splice(app.tab + 1, 0, { path: path || null });
     app.tab++;
     if (path === '#graph') showGraph(); else if (path) go(path, sub); else { renderTabs(); }
   }
@@ -598,16 +600,16 @@
     const box = $('#bookmarks');
     const build = items => items.map(it => {
       if (it.type === 'group') {
-        const g = el('div', { class: 'bm-group' }, el('div', { class: 'bm-title', text: '▾ ' + (it.title || 'Gruppe') }), el('div', { class: 'bm-items' }, ...build(it.items || [])));
+        const g = el('div', { class: 'bm-group' }, el('div', { class: 'bm-title' }, OR.icon('chevron-down'), it.title || 'Gruppe'), el('div', { class: 'bm-items' }, ...build(it.items || [])));
         g.firstChild.onclick = () => g.classList.toggle('closed');
         return g;
       }
-      if (it.type === 'search') { const d = el('div', { class: 'link-item', text: '🔍 ' + (it.title || it.query) }); d.onclick = () => openSearch(it.query); return d; }
-      if (it.type === 'folder') { const d = el('div', { class: 'link-item', text: '📁 ' + (it.title || it.path) }); d.onclick = () => { setTab('files'); revealInTree(it.path + '/'); }; return d; }
-      if (it.type === 'graph') { const d = el('div', { class: 'link-item', text: '🕸 ' + (it.title || 'Graph') }); d.onclick = showGraph; return d; }
+      if (it.type === 'search') { const d = el('div', { class: 'link-item' }, OR.icon('search'), it.title || it.query); d.onclick = () => openSearch(it.query); return d; }
+      if (it.type === 'folder') { const d = el('div', { class: 'link-item' }, OR.icon('folder'), it.title || it.path); d.onclick = () => { setTab('files'); revealInTree(it.path + '/'); }; return d; }
+      if (it.type === 'graph') { const d = el('div', { class: 'link-item' }, OR.icon('graph'), it.title || 'Graph'); d.onclick = showGraph; return d; }
       const p = it.path && app.vault.resolve(it.path);
       const sub = (it.subpath || '').replace(/^#/, '');
-      const d = el('div', { class: 'link-item' + (p ? '' : ' missing'), title: it.path || '', text: (it.title || (p ? tabLabel(p) : it.path || '?')) + (sub && !it.title ? ' › ' + sub : '') });
+      const d = el('div', { class: 'link-item' + (p ? '' : ' missing'), title: it.path || '' }, OR.icon(p ? OR.fileIcon(app.vault.files.get(p).kind) : 'file'), (it.title || (p ? tabLabel(p) : it.path || '?')) + (sub && !it.title ? ' › ' + sub : ''));
       if (p) d.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(p, sub);
       return d;
     });
@@ -617,12 +619,13 @@
 
   const acts = {
     files: () => { setTab('files'); $('#app').classList.remove('hide-left'); },
+    bookmarks: () => { setTab('bookmarks'); $('#app').classList.remove('hide-left'); },
     search: () => openSearch(),
     switcher: openSwitcher,
     graph: showGraph,
     open: openPicker,
     reload,
-    theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; OR.store.set('theme', t); lg?.draw(); },
+    theme: () => { const order = ['dark', 'light', 'auto']; setTheme(order[(order.indexOf(OR.store.get('theme', 'dark')) + 1) % 3]); },
     about: openAbout
   };
   $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
@@ -657,7 +660,16 @@
     if (item?.getAsFileSystemHandle) { const h = await item.getAsFileSystemHandle(); if (h?.kind === 'directory') loadHandle(h); }
   });
 
-  document.documentElement.dataset.theme = OR.store.get('theme', 'dark');
+  /* Theme: dunkel → hell → automatisch (folgt Windows-Einstellung) */
+  const mq = window.matchMedia('(prefers-color-scheme: light)');
+  function setTheme(mode) {
+    OR.store.set('theme', mode);
+    document.documentElement.dataset.theme = mode === 'auto' ? (mq.matches ? 'light' : 'dark') : mode;
+    $('#ribbon [data-act=theme]').title = 'Darstellung: ' + { dark: 'Dunkel', light: 'Hell', auto: 'Automatisch (wie System)' }[mode] + ' – klicken zum Wechseln';
+    lg?.draw();
+  }
+  mq.addEventListener('change', () => { if (OR.store.get('theme', 'dark') === 'auto') setTheme('auto'); });
+  setTheme(OR.store.get('theme', 'dark'));
   if (!window.showDirectoryPicker) $('#btn-open').textContent = 'Vault-Ordner auswählen';
   showRecent();
 })();

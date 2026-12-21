@@ -72,7 +72,7 @@ OR.md = (() => {
     },
     image({ href, title, text }) {
       if (isExternal(href) && !href.startsWith('data:')) {
-        return `<a class="external-link blocked-image" href="${esc(href)}" title="Externes Bild – aus Datenschutzgründen nicht geladen">🖼 ${esc(text || href)}</a>`;
+        return `<a class="external-link blocked-image" href="${esc(href)}" title="Externes Bild – aus Datenschutzgründen nicht geladen">Externes Bild blockiert: ${esc(text || href)}</a>`;
       }
       const size = /\|(\d+)(?:x(\d+))?$/.exec(text || '');
       const alt = size ? text.slice(0, size.index) : text;
