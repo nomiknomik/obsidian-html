@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22202e"/>
+      <stop offset="100%" stop-color="#13121a"/>
+    </linearGradient>
+    <linearGradient id="iconGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+    <filter id="dropShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09080d" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <rect id="bg" x="32" y="32" width="448" height="448" rx="104" fill="url(#bgGrad)" stroke="#2e2b3f" stroke-width="4"/>
+  <g id="motif">
+    <g filter="url(#dropShadow)">
+      <polygon points="282,78 184,158 262,196" fill="#9b78f4"/>
+      <polygon points="282,78 262,196 346,168" fill="#7c52e6"/>
+      <polygon points="282,78 346,168 358,238" fill="#643cc9"/>
+      <polygon points="184,158 140,264 198,256" fill="#673ec7"/>
+      <polygon points="184,158 198,256 262,196" fill="#512da8"/>
+      <polygon points="140,264 182,368 198,256" fill="#462496"/>
+      <polygon points="262,196 198,256 256,315" fill="#4e2ba1"/>
+      <polygon points="262,196 256,315 358,238" fill="#5b34b8"/>
+      <polygon points="198,256 182,368 256,315" fill="#3b1d82"/>
+      <polygon points="256,315 342,356 358,238" fill="#452394"/>
+      <polygon points="358,238 342,356 376,282" fill="#754be0"/>
+      <polygon points="182,368 248,434 256,315" fill="#2b1363"/>
+      <polygon points="256,315 248,434 342,356" fill="#371b7a"/>
+      <polyline points="184,158 262,196 346,168" fill="none" stroke="#b397fa" stroke-width="1.5" stroke-opacity="0.45"/>
+      <line x1="282" y1="78" x2="262" y2="196" stroke="#c4adff" stroke-width="1.5" stroke-opacity="0.5"/>
+    </g>
+    <g fill="none" stroke="url(#iconGrad)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="232,198 206,220 232,242"/>
+      <polyline points="280,198 306,220 280,242"/>
+      <line x1="264" y1="192" x2="248" y2="248"/>
+    </g>
+    <g fill="url(#iconGrad)">
+      <path d="M251,284 C236,274 214,272 196,274 L196,342 C214,340 236,342 251,352 Z"/>
+      <path d="M261,284 C276,274 298,272 316,274 L316,342 C298,340 276,342 261,352 Z"/>
+      <path d="M184,284 L184,352 C184,356 187,359 191,359 C212,357 236,359 253,369 C255,370 257,370 259,369 C276,359 300,357 321,359 C325,359 328,356 328,352 L328,284 L320,284 L320,350 C300,348 276,350 256,360 C236,350 212,348 192,350 L192,284 Z"/>
+    </g>
+  </g>
+</svg>
