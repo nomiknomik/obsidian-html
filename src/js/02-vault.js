@@ -46,6 +46,8 @@ OR.Vault = class {
     this.backlinks = new Map(); // path -> Set(paths)
     this.blobs = new Map();
     this.unresolved = 0;
+    this.config = new Map(); // Dateien aus .obsidian (nur Lesezeichen)
+    this.bookmarks = [];
   }
 
   add(path, getFile) {
@@ -63,6 +65,11 @@ OR.Vault = class {
     v.handle = dir;
     const walk = async (h, prefix) => {
       for await (const [name, child] of h.entries()) {
+        if (!prefix && name === '.obsidian' && child.kind === 'directory') {
+          for (const cfg of ['bookmarks.json', 'starred.json']) {
+            try { const fh = await child.getFileHandle(cfg); v.config.set(cfg, () => fh.getFile()); } catch { /* nicht vorhanden */ }
+          }
+        }
         if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
         const p = prefix ? prefix + '/' + name : name;
         if (child.kind === 'directory') await walk(child, p);
@@ -80,6 +87,7 @@ OR.Vault = class {
     for (const file of files) {
       const parts = (file.webkitRelativePath || file.name).split('/');
       if (parts.length > 1) parts.shift();
+      if (parts.length === 2 && parts[0] === '.obsidian' && /^(bookmarks|starred)\.json$/.test(parts[1])) v.config.set(parts[1], async () => file);
       if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p))) continue;
       v.add(parts.join('/'), async () => file);
       Object.assign(v.files.get(parts.join('/')), { mtime: file.lastModified, size: file.size });
@@ -98,6 +106,11 @@ OR.Vault = class {
       if (progress && ++done % 100 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
     };
     for (let i = 0; i < notes.length; i += 32) await Promise.all(notes.slice(i, i + 32).map(work));
+    for (const cfg of ['bookmarks.json', 'starred.json']) {
+      const get = this.config.get(cfg);
+      if (!get || this.bookmarks.length) continue;
+      try { this.bookmarks = JSON.parse(await (await get()).text()).items || []; } catch { /* ungültig */ }
+    }
     this.buildLinks();
   }
 

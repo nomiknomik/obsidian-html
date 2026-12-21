@@ -23,7 +23,7 @@
   </nav>
 
   <aside id="left" aria-label="Linke Seitenleiste">
-    <div class="pane-tabs"><button data-tab="files" class="active">Dateien</button><button data-tab="search">Suche</button></div>
+    <div class="pane-tabs"><button data-tab="files" class="active">Dateien</button><button data-tab="search">Suche</button><button data-tab="bookmarks">Lesezeichen</button></div>
     <section id="pane-files" class="pane active">
       <div class="pane-title"><span id="vault-name">Kein Vault</span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
           <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
@@ -32,6 +32,7 @@
         </select><button id="collapse-all" title="Alle einklappen">⇤</button></span></div>
       <div id="tree" role="tree"></div>
     </section>
+    <section id="pane-bookmarks" class="pane"><div id="bookmarks"></div></section>
     <section id="pane-search" class="pane">
       <input id="search-input" type="search" placeholder="Suchen …" autocomplete="off" spellcheck="false">
       <details class="search-help"><summary>Suchsyntax</summary>
@@ -53,6 +54,7 @@
   </aside>
 
   <main id="main">
+    <div id="tabbar" role="tablist"></div>
     <header id="view-header">
       <button id="btn-back" title="Zurück (Alt+←)">‹</button>
       <button id="btn-fwd" title="Vor (Alt+→)">›</button>
@@ -107,7 +109,7 @@
     <button id="btn-update" class="primary">Nach Updates suchen</button>
     <div id="update-result" class="muted"></div>
     <h3>Tastenkürzel</h3>
-    <ul class="keys"><li><kbd>Strg</kbd>+<kbd>O</kbd> / <kbd>Strg</kbd>+<kbd>K</kbd> Schnellwechsler</li><li><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd> Suche</li><li><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Zurück/Vor</li><li><kbd>Strg</kbd>+<kbd>G</kbd> Globaler Graph</li></ul>
+    <ul class="keys"><li><kbd>Strg</kbd>+<kbd>O</kbd> / <kbd>Strg</kbd>+<kbd>K</kbd> Schnellwechsler</li><li><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd> Suche</li><li><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Zurück/Vor</li><li><kbd>Strg</kbd>+<kbd>G</kbd> Globaler Graph</li><li><kbd>Strg</kbd>+Klick / Mittelklick: in neuem Tab öffnen</li><li><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> Tab wechseln, <kbd>Alt</kbd>+<kbd>W</kbd> Tab schließen</li></ul>
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>

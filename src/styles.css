@@ -8,7 +8,7 @@ button:hover{background:var(--hover)}
 input,select{font:inherit;color:var(--text);background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:5px 8px}
 input:focus,select:focus{outline:1px solid var(--accent)}
 .muted{color:var(--text-muted)}
-#app{display:grid;grid-template-columns:44px 270px 1fr 290px;grid-template-rows:1fr 24px;height:100vh}
+#app{display:grid;grid-template-columns:44px 270px minmax(0,1fr) 290px;grid-template-rows:1fr 24px;height:100vh}
 #app.hide-left{grid-template-columns:44px 0 1fr 290px}
 #app.hide-right{grid-template-columns:44px 270px 1fr 0}
 #app.hide-left.hide-right{grid-template-columns:44px 0 1fr 0}
@@ -49,6 +49,20 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .sr-snip{font-size:12px;color:var(--text-muted);margin-top:2px;overflow-wrap:anywhere}
 .sr-snip mark,.search-hit{background:var(--mark);color:inherit;border-radius:2px}
 #main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+#tabbar{display:flex;align-items:flex-end;gap:2px;padding:4px 6px 0;background:var(--bg2);border-bottom:1px solid var(--border);overflow-x:auto;min-height:34px;scrollbar-width:thin}
+.tab{display:flex;align-items:center;gap:4px;max-width:200px;padding:5px 6px 5px 12px;border-radius:6px 6px 0 0;cursor:pointer;color:var(--text-muted);font-size:13px;white-space:nowrap}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.tab:hover{background:var(--hover)}
+.tab.active{background:var(--bg);color:var(--text);box-shadow:0 1px 0 var(--bg)}
+.tab-x{width:18px;height:18px;line-height:16px;font-size:14px;color:var(--text-faint);flex:none}
+.tab-new{width:26px;height:26px;color:var(--text-muted);flex:none;margin-bottom:2px}
+.bm-group>.bm-title{font-weight:600;color:var(--text-muted);font-size:12px;padding:6px 6px 2px;cursor:pointer}
+.bm-group.closed>.bm-items{display:none}
+.bm-items{margin-left:8px;border-left:1px solid var(--border);padding-left:2px}
+.note .math-block{overflow-x:auto;margin:1em 0;text-align:center}
+.note .math-error{color:#e93147;font-family:var(--mono);font-size:.85em}
+.note .mermaid{display:flex;justify-content:center;margin:1em 0;overflow-x:auto}
+.note .mermaid svg{max-width:100%;height:auto}
 #view-header{display:flex;align-items:center;gap:4px;padding:4px 8px;border-bottom:1px solid var(--border);height:38px}
 #view-header button{width:28px;height:28px;font-size:18px;color:var(--text-muted)}
 #crumbs{flex:1;text-align:center;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

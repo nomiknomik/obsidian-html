@@ -6,7 +6,8 @@ OR.Search = class {
     const vocab = new Set();
     for (const n of vault.notes.values()) {
       const plain = n.body.replace(/%%[\s\S]*?%%/g, '')
-        .replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')   // [[Ziel|Alias]] → Alias
+        .replace(/!?\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, p, h, al) => al || p || (h || '').slice(1))   // [[Ziel#X|Alias]] → Alias/Ziel
+        .replace(/\[\^[^\]]+\]:?/g, '')
         .replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|==|~~/g, '').replace(/[ \t]\^[\w-]+$/gm, '');
       const d = {
         path: n.path, note: n, plain,

@@ -21,6 +21,7 @@ const check = (name, ok) => { console.log((ok ? '✓ ' : '✗ ') + name); if (!o
 const sv = path.join(root, 'test/sample-vault');
 fs.utimesSync(path.join(sv, 'Besprechung 2026-12-01.md'), new Date('2026-01-01'), new Date('2026-01-01'));
 fs.utimesSync(path.join(sv, 'Referenzen.md'), new Date('2026-06-01'), new Date('2026-06-01'));
+fs.utimesSync(path.join(sv, 'Formeln.md'), new Date('2025-01-01'), new Date('2025-01-01'));
 fs.utimesSync(path.join(sv, 'Willkommen.md'), new Date('2026-12-01'), new Date('2026-12-01'));
 await page.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
 await page.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
@@ -113,13 +114,13 @@ check('Block-Link springt zum Block', await page.locator('.flash').count() === 1
 
 // Sortierung
 const rootFiles = () => page.$$eval('#tree > .tree-item', els => els.map(e => e.textContent));
-check('Sortierung Name A–Z', (await rootFiles()).join('|') === 'Besprechung 2026-12-01|Referenzen|Willkommen');
+check('Sortierung Name A–Z', (await rootFiles()).join('|') === 'Besprechung 2026-12-01|Formeln|Referenzen|Willkommen');
 await page.selectOption('#tree-sort', 'mtime-desc');
 await page.waitForTimeout(200);
-check('Sortierung Geändert neu→alt', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01');
+check('Sortierung Geändert neu→alt', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01|Formeln');
 await page.selectOption('#tree-sort', 'name-desc');
 await page.waitForTimeout(200);
-check('Sortierung Name Z–A', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01' && (await page.$$eval('#tree > .tree-folder', e => e[0].dataset.folder)) === 'Projekte');
+check('Sortierung Name Z–A', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Formeln|Besprechung 2026-12-01' && (await page.$$eval('#tree > .tree-folder', e => e[0].dataset.folder)) === 'Projekte');
 await page.selectOption('#tree-sort', 'name-asc');
 await page.locator('#ribbon [data-act=search]').click();
 await page.fill('#search-input', 'projekt');
@@ -127,6 +128,38 @@ await page.selectOption('#search-sort', 'name-asc');
 await page.waitForTimeout(300);
 const titles = await page.locator('.sr-title').allTextContents();
 check('Suchtreffer nach Name sortiert', titles.join('|') === [...titles].sort((a, b) => a.localeCompare(b, 'de')).join('|') && titles.length >= 3);
+
+// Formeln + Mermaid
+await page.keyboard.press('Control+o');
+await page.fill('#switcher-input', 'formeln');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Formeln');
+check('KaTeX inline + Block', await page.locator('.note-body .katex').count() === 2 && await page.locator('.note-body .katex-display').count() === 1);
+check('Dollar-Preise bleiben Text', (await page.locator('.note-body').textContent()).includes('5$ bis 10$'));
+await page.waitForSelector('.note-body .mermaid svg', { timeout: 10000 }).catch(() => {});
+check('Mermaid-Diagramm als SVG', await page.locator('.note-body .mermaid svg').count() === 1);
+await page.screenshot({ path: path.join(out, 'formeln.png') });
+
+// Lesezeichen
+await page.locator('.pane-tabs [data-tab=bookmarks]').click();
+check('Lesezeichen aus bookmarks.json', await page.locator('#bookmarks .link-item').count() === 3 && await page.locator('#bookmarks .bm-group').count() === 1);
+await page.locator('#bookmarks .link-item', { hasText: 'Transklusion' }).click();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Willkommen');
+check('Lesezeichen mit Überschrift öffnet Notiz', true);
+
+// Tabs
+const tabCount = () => page.locator('#tabbar .tab').count();
+const before = await tabCount();
+await page.locator('.note-body a.internal-link[data-target="Projekte/Projekt Alpha.md"]').first().click({ modifiers: ['Control'] });
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Alpha');
+check('Strg+Klick öffnet neuen Tab', await tabCount() === before + 1 && (await page.locator('#tabbar .tab.active').textContent()).startsWith('Projekt Alpha'));
+await page.keyboard.press('Alt+1');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Willkommen');
+check('Alt+1 wechselt zu Tab 1', true);
+await page.locator('#tabbar .tab').nth(1).locator('.tab-x').click();
+check('Tab schließen', await tabCount() === before);
+const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('or.tabs.')).length);
+check('Tabs werden gespeichert', stored === 1);
 
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
 const real = problems.filter(p => !/Content Security Policy|ERR_BLOCKED/.test(p));

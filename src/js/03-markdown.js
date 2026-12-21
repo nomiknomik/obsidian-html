@@ -4,10 +4,13 @@ OR.md = (() => {
   const isExternal = h => /^[a-z][a-z0-9+.-]*:/i.test(h);
   const decode = h => { try { return decodeURIComponent(h); } catch { return h; } };
 
+  /* Block-Erweiterungen nur am Zeilenanfang starten lassen (sonst würden Absätze zerschnitten) */
+  const lineStart = (s, tok) => { if (s.startsWith(tok)) return 0; const i = s.indexOf('\n' + tok); return i < 0 ? undefined : i + 1; };
+
   const ext = [
     { // %%Kommentar%% (Block)
       name: 'obsCommentBlock', level: 'block',
-      start: s => { const i = s.indexOf('%%'); return i < 0 ? undefined : i; },
+      start: s => lineStart(s, '%%'),
       tokenizer(s) { const m = /^%%[\s\S]*?%%[ \t]*(?:\n|$)/.exec(s); if (m) return { type: 'obsCommentBlock', raw: m[0] }; },
       renderer: () => ''
     },
@@ -16,6 +19,21 @@ OR.md = (() => {
       start: s => { const i = s.indexOf('%%'); return i < 0 ? undefined : i; },
       tokenizer(s) { const m = /^%%[\s\S]*?%%/.exec(s); if (m) return { type: 'obsComment', raw: m[0] }; },
       renderer: () => ''
+    },
+    { // $$ Formel $$ (Block)
+      name: 'mathBlock', level: 'block',
+      start: s => lineStart(s, '$$'),
+      tokenizer(s) { const m = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(s); if (m) return { type: 'mathBlock', raw: m[0], tex: m[1].trim() }; },
+      renderer: ({ tex }) => `<div class="math math-block" data-tex="${esc(tex)}"></div>`
+    },
+    { // $ Formel $ (inline) – kein Leerzeichen innen an den Rändern, keine Ziffer direkt danach
+      name: 'mathInline', level: 'inline',
+      start: s => { const i = s.indexOf('$'); return i < 0 ? undefined : i; },
+      tokenizer(s) {
+        const m = /^\$\$([^$]+?)\$\$/.exec(s) || /^\$(?![\s$])((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/.exec(s);
+        if (m) return { type: 'mathInline', raw: m[0], tex: m[1].trim(), display: m[0].startsWith('$$') };
+      },
+      renderer: ({ tex, display }) => `<span class="math${display ? ' math-block' : ''}" data-tex="${esc(tex)}"></span>`
     },
     { // ![[Embed]]
       name: 'wikiEmbed', level: 'inline',

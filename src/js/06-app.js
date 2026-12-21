@@ -47,10 +47,17 @@
     document.title = v.name + ' – Obsidian Reader';
     renderTree();
     $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size} Anhänge · ${v.unresolved} offene Links`;
-    const last = OR.store.get('last.' + v.name);
+    renderBookmarks();
+    const saved = OR.store.get('tabs.' + v.name, null);
+    app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
+    app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
+    const last = app.tabs[app.tab]?.path || OR.store.get('last.' + v.name);
     if (/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) { await v.stats(); renderTree(); }
     const fromHash = parseHash();
+    if (!app.tabs.length) app.tabs = [{ path: null }];
+    renderTabs();
     if (fromHash && v.files.has(fromHash.path)) route();
+    else if (last === '#graph') showGraph();
     else if (last && v.files.has(last)) go(last);
     else {
       const start = [...v.notes.keys()].find(p => /^(readme|index|start|home|welcome|willkommen)\.md$/i.test(p)) || [...v.notes.keys()].sort(OR.collator.compare)[0];
@@ -105,7 +112,7 @@
         const label = f.kind === 'note' ? OR.stem(f.name) : f.name;
         const item = el('div', { class: 'tree-item f-' + f.kind, 'data-path': f.path, role: 'treeitem', title: f.path },
           el('span', { class: 'arrow' }), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
-        item.onclick = () => go(f.path);
+        item.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(f.path);
         frag.append(item);
       }
       return frag;
@@ -157,6 +164,7 @@
   /* ---------- Anzeige ---------- */
   async function show(path, sub = '') {
     const f = app.vault.files.get(path);
+    setTabPath(path);
     if (app.current !== path || !view.querySelector('.note,.viewer')) {
       app.current = path;
       OR.store.set('last.' + app.vault.name, path);
@@ -254,6 +262,21 @@
     }
     // Embeds
     for (const ph of $$('.embed-ph', root)) await embed(ph, from, depth);
+    // Formeln (KaTeX, ohne \href/\url-Vertrauen)
+    for (const m of $$('.math[data-tex]', root)) {
+      try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains('math-block'), throwOnError: false, trust: false, strict: 'ignore' }); }
+      catch (err) { m.textContent = m.dataset.tex; m.classList.add('math-error'); }
+    }
+    // Mermaid-Diagramme
+    const mm = $$('pre > code.language-mermaid', root);
+    if (mm.length && window.mermaid) {
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default' });
+      for (const code of mm) {
+        const box = el('div', { class: 'mermaid' });
+        try { const { svg } = await window.mermaid.render('mmd' + (++app.mmd || (app.mmd = 1)), code.textContent); box.innerHTML = svg; code.parentElement.replaceWith(box); }
+        catch (err) { code.parentElement.before(el('div', { class: 'math-error', text: 'Mermaid-Fehler: ' + (err.message || err).toString().split('\n')[0] })); }
+      }
+    }
   }
 
   async function embed(ph, from, depth) {
@@ -373,6 +396,7 @@
     if (!app.vault) return;
     if (location.hash !== '#graph') { location.hash = '#graph'; return; }
     app.current = null;
+    setTabPath('#graph');
     $('#crumbs').replaceChildren(el('b', { text: 'Graph' }));
     const notes = [...app.vault.notes.values()];
     const cap = 1500;
@@ -484,7 +508,7 @@
     const a = e.target.closest('a');
     if (a?.classList.contains('internal-link')) {
       e.preventDefault();
-      if (a.dataset.target) go(a.dataset.target, a.dataset.sub);
+      if (a.dataset.target) (e.ctrlKey || e.metaKey ? openTab : go)(a.dataset.target, a.dataset.sub);
       return;
     }
     const href = a?.getAttribute('href') || '';
@@ -497,6 +521,70 @@
     const ct = e.target.closest('.callout.foldable > .callout-title');
     if (ct) ct.parentElement.classList.toggle('folded');
   });
+
+  view.addEventListener('auxclick', e => {
+    const a = e.button === 1 && e.target.closest('a.internal-link');
+    if (a?.dataset.target) { e.preventDefault(); openTab(a.dataset.target, a.dataset.sub); }
+  });
+
+  /* ---------- Tabs ---------- */
+  const tabLabel = p => p === '#graph' ? 'Graph' : p ? (app.vault.files.get(p)?.kind === 'note' ? OR.stem(p) : OR.basename(p)) : 'Neuer Tab';
+  function renderTabs() {
+    $('#tabbar').replaceChildren(...app.tabs.map((t, i) => {
+      const d = el('div', { class: 'tab' + (i === app.tab ? ' active' : ''), role: 'tab', title: t.path || '' },
+        el('span', { text: tabLabel(t.path) }),
+        app.tabs.length > 1 ? el('button', { class: 'tab-x', title: 'Schließen', text: '×', onclick: e => { e.stopPropagation(); closeTab(i); } }) : null);
+      d.onclick = () => activateTab(i);
+      d.onauxclick = e => { if (e.button === 1) closeTab(i); };
+      return d;
+    }), el('button', { class: 'tab-new', title: 'Neuer Tab', text: '+', onclick: () => openTab(app.tabs[app.tab]?.path) }));
+    $('#tabbar .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function saveTabs() { if (app.vault) OR.store.set('tabs.' + app.vault.name, { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab }); }
+  function setTabPath(path) {
+    if (!app.tabs.length) app.tabs = [{ path: null }];
+    app.tabs[app.tab].path = path;
+    renderTabs(); saveTabs();
+  }
+  function activateTab(i) {
+    app.tab = Math.max(0, Math.min(i, app.tabs.length - 1));
+    const p = app.tabs[app.tab].path;
+    renderTabs(); saveTabs();
+    if (p === '#graph') showGraph(); else if (p) go(p);
+  }
+  function openTab(path, sub = '') {
+    app.tabs.splice(app.tab + 1, 0, { path: null });
+    app.tab++;
+    if (path === '#graph') showGraph(); else if (path) go(path, sub); else { renderTabs(); }
+  }
+  function closeTab(i) {
+    if (app.tabs.length < 2) return;
+    app.tabs.splice(i, 1);
+    if (app.tab > i || app.tab >= app.tabs.length) app.tab--;
+    activateTab(app.tab);
+  }
+
+  /* ---------- Lesezeichen (aus .obsidian/bookmarks.json, nur lesen) ---------- */
+  function renderBookmarks() {
+    const box = $('#bookmarks');
+    const build = items => items.map(it => {
+      if (it.type === 'group') {
+        const g = el('div', { class: 'bm-group' }, el('div', { class: 'bm-title', text: '▾ ' + (it.title || 'Gruppe') }), el('div', { class: 'bm-items' }, ...build(it.items || [])));
+        g.firstChild.onclick = () => g.classList.toggle('closed');
+        return g;
+      }
+      if (it.type === 'search') { const d = el('div', { class: 'link-item', text: '🔍 ' + (it.title || it.query) }); d.onclick = () => openSearch(it.query); return d; }
+      if (it.type === 'folder') { const d = el('div', { class: 'link-item', text: '📁 ' + (it.title || it.path) }); d.onclick = () => { setTab('files'); revealInTree(it.path + '/'); }; return d; }
+      if (it.type === 'graph') { const d = el('div', { class: 'link-item', text: '🕸 ' + (it.title || 'Graph') }); d.onclick = showGraph; return d; }
+      const p = it.path && app.vault.resolve(it.path);
+      const sub = (it.subpath || '').replace(/^#/, '');
+      const d = el('div', { class: 'link-item' + (p ? '' : ' missing'), title: it.path || '', text: (it.title || (p ? tabLabel(p) : it.path || '?')) + (sub && !it.title ? ' › ' + sub : '') });
+      if (p) d.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(p, sub);
+      return d;
+    });
+    const items = build(app.vault.bookmarks);
+    box.replaceChildren(...(items.length ? items : [el('p', { class: 'muted', text: 'Keine Lesezeichen im Vault gefunden. Lesezeichen, die du in Obsidian setzt (.obsidian/bookmarks.json), erscheinen hier.' })]));
+  }
 
   const acts = {
     files: () => { setTab('files'); $('#app').classList.remove('hide-left'); },
@@ -528,6 +616,8 @@
     else if (mod && (k === 'o' || k === 'k' || k === 'p')) { e.preventDefault(); openSwitcher(); }
     else if (mod && e.shiftKey && k === 'f') { e.preventDefault(); openSearch(); }
     else if (mod && k === 'g') { e.preventDefault(); showGraph(); }
+    else if (e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); activateTab(e.key === '9' ? app.tabs.length - 1 : +e.key - 1); }
+    else if (e.altKey && k === 'w') { e.preventDefault(); closeTab(app.tab); }
   });
 
   // Ordner per Drag & Drop

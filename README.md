@@ -7,12 +7,16 @@ Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** – läuft pe
 2. Datei in Edge öffnen → **Vault-Ordner öffnen** → Ordner wählen.
 3. Falls die Ordnerauswahl per Firmen-Richtlinie gesperrt ist: **Kompatibilitätsmodus** (liest den Ordner einmalig ein).
 
-**Kürzel:** Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
+**Kürzel:** Strg+Klick/Mittelklick neuer Tab · Alt+1–9 Tab wechseln · Alt+W Tab schließen · Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
 
 **Suche:** `wort1 wort2`, `"phrase"`, `-ausschluss`, `tag:#x` / `#x`, `path:ordner`, `file:name` – Umlaute egal, Tippfehler werden toleriert.
 
-## Funktionen (V1)
-Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Dark/Light.
+## Varianten
+- `obsidian-reader.html` (~3,4 MB): alles inkl. Mermaid-Diagrammen
+- `obsidian-reader-lite.html` (~0,8 MB): ohne Mermaid, startet schneller
+
+## Funktionen
+Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Mermaid, Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
 
 ## Datenschutz & Sicherheit
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash, `connect-src 'none'` (außer optionaler Update-URL).
