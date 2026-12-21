@@ -46,7 +46,10 @@
     $('#vault-name').textContent = v.name;
     document.title = v.name + ' – Obsidian Reader';
     renderTree();
-    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size} Anhänge · ${v.unresolved} offene Links`;
+    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ⚠ ${v.failed.length} nicht lesbar` : '');
+    if (v.failed.length) console.warn('Nicht lesbare Dateien:', v.failed);
+    // Suchindex erst nach der ersten Anzeige im Leerlauf aufbauen
+    (window.requestIdleCallback || setTimeout)(() => { if (app.search?.vault === v) app.search.docs; }, { timeout: 3000 });
     renderBookmarks();
     const saved = OR.store.get('tabs.' + v.name, null);
     app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
@@ -427,6 +430,10 @@
     }));
   }, 150);
   $('#search-input').addEventListener('input', runSearch);
+  // Operator-Chips in der Suchhilfe fügen den Operator ins Suchfeld ein
+  $$('.search-help [data-op]').forEach(c => c.onclick = () => {
+    const i = $('#search-input'); i.value = (i.value.trim() + ' ' + c.dataset.op).trimStart(); i.focus(); runSearch();
+  });
   $('#search-sort').value = OR.store.get('sort.search', 'score');
   $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); runSearch(); };
 
@@ -490,17 +497,17 @@
   $('#update-close').onclick = () => { $('#update-banner').hidden = true; };
 
   if (isWeb && 'serviceWorker' in navigator) {
+    // Updates laufen automatisch: der neue Service Worker lädt die neue Version im Hintergrund und aktiviert sich selbst.
+    const hadSW = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => {
-      const offer = w => showBanner('Neue Version verfügbar.', 'Jetzt aktualisieren', () => { app.updating = true; w.postMessage('skipWaiting'); });
-      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
-      });
+      reg.waiting?.postMessage('skipWaiting');
       setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
     }).catch(e => console.warn('Service Worker:', e.message));
-    let reloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.updating && !reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadSW) return; // Erstinstallation
+      if (!app.vault) { location.reload(); return; } // noch kein Vault offen → sofort neu laden
+      showBanner('Update installiert – aktiv beim nächsten Start.', 'Jetzt neu starten', () => location.reload());
+    });
   }
 
   /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies) */

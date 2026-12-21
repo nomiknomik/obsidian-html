@@ -64,6 +64,7 @@ OR.Vault = class {
     const v = new OR.Vault(dir.name);
     v.handle = dir;
     const walk = async (h, prefix) => {
+      const subdirs = [];
       for await (const [name, child] of h.entries()) {
         if (!prefix && name === '.obsidian' && child.kind === 'directory') {
           for (const cfg of ['bookmarks.json', 'starred.json']) {
@@ -72,9 +73,10 @@ OR.Vault = class {
         }
         if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
         const p = prefix ? prefix + '/' + name : name;
-        if (child.kind === 'directory') await walk(child, p);
-        else { v.add(p, () => child.getFile()); if (progress && v.files.size % 200 === 0) progress(`${v.files.size} Dateien gefunden …`); }
+        if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
+        else { v.add(p, () => child.getFile()); if (progress && v.files.size % 500 === 0) progress(`${v.files.size} Dateien gefunden …`); }
       }
+      await Promise.all(subdirs);
     };
     await walk(dir, '');
     return v;
@@ -98,14 +100,21 @@ OR.Vault = class {
   async load(progress) {
     const notes = [...this.files.values()].filter(f => f.kind === 'note');
     let done = 0;
+    this.failed = [];
     const work = async f => {
-      const file = await f.getFile();
-      f.mtime = file.lastModified; f.size = file.size;
-      const text = await file.text();
-      this.notes.set(f.path, this.parseNote(f.path, text));
-      if (progress && ++done % 100 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
+      try {
+        const file = await f.getFile();
+        f.mtime = file.lastModified; f.size = file.size;
+        this.notes.set(f.path, this.parseNote(f.path, await file.text()));
+      } catch (e) {
+        this.failed.push(f.path); // unlesbare Datei überspringen statt abzubrechen
+      }
+      if (progress && ++done % 250 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
     };
-    for (let i = 0; i < notes.length; i += 32) await Promise.all(notes.slice(i, i + 32).map(work));
+    // feste Anzahl paralleler Leser statt Stapel (kein Warten auf den langsamsten im Stapel)
+    let next = 0;
+    const reader = async () => { while (next < notes.length) await work(notes[next++]); };
+    await Promise.all(Array.from({ length: Math.min(64, notes.length) }, reader));
     for (const cfg of ['bookmarks.json', 'starred.json']) {
       const get = this.config.get(cfg);
       if (!get || this.bookmarks.length) continue;

@@ -38,14 +38,21 @@
     <section id="pane-bookmarks" class="pane"><div id="bookmarks"></div></section>
     <section id="pane-search" class="pane">
       <input id="search-input" type="search" placeholder="Suchen …" autocomplete="off" spellcheck="false">
-      <details class="search-help"><summary>Suchsyntax</summary>
+      <details class="search-help"><summary>Suchoptionen (wie Obsidian)</summary>
+        <div class="ops">
+          <button data-op="file:" title="Dateiname">file:</button><button data-op="path:" title="Pfad">path:</button>
+          <button data-op="content:" title="Nur Inhalt">content:</button><button data-op="tag:" title="Tag">tag:</button>
+          <button data-op="line:" title="Begriffe in derselben Zeile">line:</button><button data-op="block:" title="im selben Absatz">block:</button>
+          <button data-op="section:" title="im selben Abschnitt">section:</button><button data-op="task:" title="in Aufgaben">task:</button>
+          <button data-op="task-todo:" title="offene Aufgaben">task-todo:</button><button data-op="task-done:" title="erledigte Aufgaben">task-done:</button>
+          <button data-op="match-case:" title="Groß-/Kleinschreibung beachten">match-case:</button><button data-op="[" title="Eigenschaft">[eigenschaft]</button>
+        </div>
         <ul>
-          <li><code>wort1 wort2</code> – alle Begriffe</li>
-          <li><code>"genaue phrase"</code></li>
-          <li><code>-wort</code> – ausschließen</li>
-          <li><code>tag:#projekt</code> oder <code>#projekt</code></li>
-          <li><code>path:ordner</code>, <code>file:name</code></li>
-          <li>Umlaute/Akzente egal, Tippfehler werden toleriert</li>
+          <li><code>wort1 wort2</code> beide · <code>a OR b</code> eins davon · <code>-wort</code> ohne</li>
+          <li><code>"genaue phrase"</code> · <code>(a OR b) c</code> Gruppen · <code>/reg(ex)?/</code></li>
+          <li><code>file:(protokoll 2026)</code> · <code>line:(arzt termin)</code> · <code>#tag</code></li>
+          <li><code>[status:aktiv]</code> · <code>[aliases]</code> Eigenschaften</li>
+          <li>Umlaute/Akzente egal; findet exakt nichts, werden Tippfehler toleriert</li>
         </ul>
       </details>
       <div class="search-bar"><div id="search-info" class="muted"></div><select id="search-sort" title="Sortierung der Treffer">

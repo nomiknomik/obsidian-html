@@ -75,6 +75,20 @@ check('Tag-Suche (inkl. Untertags)', await page.locator('.sr').count() === 2);
 await page.fill('#search-input', 'projekt -beta path:archiv');
 await page.waitForTimeout(300);
 check('Operatoren path/-', await page.locator('.sr').count() === 1);
+const titlesFor = async q => { await page.fill('#search-input', q); await page.waitForTimeout(250); return (await page.locator('.sr-title').allTextContents()).sort().join('|'); };
+for (const [q, want] of [
+  ['file:alpha', 'Projekt Alpha'],
+  ['datenschutz OR elektrophysiologie', 'Altes Projekt|Projekt Beta'],
+  ['line:(müller schäfer)', 'Besprechung 2026-12-01'],
+  ['task-todo:offen', 'Willkommen'],
+  ['task-done:offen', ''],
+  ['[status:aktiv]', 'Projekt Alpha'],
+  ['/ziel (eins|zwei)/', 'Projekt Beta'],
+  ['section:(ziele datenschutz)', 'Projekt Beta'],
+  ['(alpha OR beta) -file:projekt path:projekte', ''],
+  ['match-case:Altes', 'Altes Projekt|Projekt Alpha'],
+  ['match-case:altes', ''],
+]) check(`Suche ${q} → ${want || '(nichts)'}`, (await titlesFor(q)) === want);
 await page.screenshot({ path: path.join(out, 'search.png') });
 
 // Schnellwechsler mit Alias

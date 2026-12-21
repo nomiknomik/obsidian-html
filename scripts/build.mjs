@@ -48,7 +48,13 @@ function katexCss() {
   fs.writeFileSync(path.join(root, 'dist', out), html);
   // PWA-Dateien für die Online-Version (GitHub Pages): index.html, Manifest, Icons, Service Worker
   fs.writeFileSync(path.join(root, 'dist/index.html'), html);
-  for (const f of ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png']) fs.copyFileSync(path.join(root, 'src/pwa', f), path.join(root, 'dist', f));
+  const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'];
+  for (const f of icons) fs.copyFileSync(path.join(root, 'src/pwa', f), path.join(root, 'dist', f));
+  // Icon-URLs mit Inhalts-Hash versehen: geändertes Symbol = neue URL → Edge aktualisiert die installierte App selbst
+  const iconHash = crypto.createHash('sha256').update(Buffer.concat(icons.map(f => fs.readFileSync(path.join(root, 'src/pwa', f))))).digest('hex').slice(0, 8);
+  const manifest = JSON.parse(r('src/pwa/manifest.webmanifest'));
+  for (const i of manifest.icons) i.src += '?v=' + iconHash;
+  fs.writeFileSync(path.join(root, 'dist/manifest.webmanifest'), JSON.stringify(manifest, null, 2));
   fs.writeFileSync(path.join(root, 'dist/sw.js'), r('src/pwa/sw.js').replace('__VERSION__', pkg.version + '-' + crypto.createHash('sha256').update(html).digest('hex').slice(0, 8)));
   const sha256 = crypto.createHash('sha256').update(html).digest('hex');
   fs.writeFileSync(path.join(root, 'dist/version.json'), JSON.stringify({ version: pkg.version, date, sha256, download: downloadUrl || out }, null, 2));

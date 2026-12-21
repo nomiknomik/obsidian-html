@@ -13,7 +13,7 @@ Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Fi
 
 **Kürzel:** Strg+Klick/Mittelklick neuer Tab · Alt+1–9 Tab wechseln · Alt+W Tab schließen · Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
 
-**Suche:** `wort1 wort2`, `"phrase"`, `-ausschluss`, `tag:#x` / `#x`, `path:ordner`, `file:name` – Umlaute egal, Tippfehler werden toleriert.
+**Suche (wie Obsidian):** `wort1 wort2`, `a OR b`, `-ausschluss`, `"phrase"`, `(gruppen)`, `/regex/`, `file:` `path:` `content:` `tag:`/`#tag` `line:` `block:` `section:` `task:` `task-todo:` `task-done:` `match-case:` `ignore-case:`, `[eigenschaft]`, `[eigenschaft:wert]` – Umlaute egal; findet exakt nichts, werden Tippfehler toleriert.
 
 ## Funktionen
 Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
@@ -25,7 +25,7 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 
 ## Updates
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).
-- Installierte App: Service Worker erkennt die neue Version → Hinweis „Jetzt aktualisieren“.
+- Installierte App: aktualisiert sich automatisch im Hintergrund (Service Worker); ist schon ein Vault offen, wird die neue Version beim nächsten Start aktiv.
 - HTML-Datei: prüft beim Öffnen `version.json` und verlinkt die neue Version.
 - Archiv: Tag `vX.Y.Z` pushen → Release mit `obsidian-reader.html` + `version.json` (SHA-256).
 
