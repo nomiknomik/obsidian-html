@@ -1,0 +1,55 @@
+# PRD – Obsidian Reader (Offline-HTML-App für Edge)
+
+Version: 1.0 · Stand: 2026-12-21 · Status: V1 umgesetzt
+
+## 1. Problem
+Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (Markdown-Ordner) soll trotzdem komfortabel, sicher und ohne Cloud lesbar sein – im vorhandenen Microsoft Edge.
+
+## 2. Ziele
+| # | Ziel | Messbar durch |
+|---|------|---------------|
+| Z1 | Vault lesen wie in Obsidian | Wikilinks, Embeds, Callouts, Tags, Frontmatter werden korrekt dargestellt |
+| Z2 | Datenschutz | Kein Datenversand: CSP erlaubt nur die eigene Adresse (`version.json`), keine Telemetrie, keine CDNs |
+| Z3 | Sicherheit | Notiz-HTML wird sanitisiert (DOMPurify), externe Bilder blockiert, Script-Hash-CSP |
+| Z4 | Kluge Suche | Volltext + Operatoren + Tippfehlertoleranz + Schnellwechsler |
+| Z5 | Obsidian-ähnliche Oberfläche | Ribbon, Datei-Explorer, Lesebereich, rechte Seitenleiste, Dark/Light |
+| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Öffnen, PWA-Update per Service Worker |
+| Z7 | PDFs/Bilder | `![[bild.png|300]]`, `![[dok.pdf]]`, Markdown-Bilder |
+| Z8 | Lokaler Graph | Graph der aktuellen Notiz mit Tiefe 1–3, klickbar |
+
+## 3. Nicht-Ziele (V1)
+- Schreiben/Bearbeiten (geplant V2, Architektur vorbereitet: Directory-Handle mit `mode: 'readwrite'`)
+- Plugins, Dataview, Canvas, Mermaid (bewusst gestrichen), Excalidraw
+- Sync, Cloud-Speicher, Mehrbenutzer
+
+## 4. Nutzer & Umgebung
+- Ein Nutzer, Windows-Arbeitsplatz, Microsoft Edge (Chromium), evtl. ohne Admin-Rechte und mit Firmen-Policies.
+- Start per Doppelklick auf `obsidian-reader.html` (file://) – keine Installation.
+
+## 5. Funktionale Anforderungen
+**F1 Vault öffnen** – Ordnerauswahl via File System Access API; Fallback `<input webkitdirectory>` (falls per Policy gesperrt); „Zuletzt geöffnet“ per gespeichertem Handle (nur Handle, keine Inhalte); Neu-Laden.
+**F2 Rendering** – CommonMark/GFM (Tabellen, Tasks, Durchstreichen), Obsidian-Syntax: `[[Link|Alias]]`, `[[Notiz#Überschrift]]`, `![[Embed]]` (Bilder, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt, max. Tiefe 3), `==Highlight==`, `%%Kommentar%%`, `#tags`, Callouts `> [!note]` inkl. einklappbar `+/-`, Frontmatter als Eigenschaften, Zeilenumbrüche wie Obsidian.
+**F3 Navigation** – Dateibaum, Vor/Zurück (Browser-Historie, Alt+←/→), Gliederung, Rückverweise, ausgehende Links, nicht aufgelöste Links markiert.
+**F4 Suche** – Begriffe (UND), `"Phrase"`, `-ausschluss`, `tag:#x`, `path:ordner`, `file:name`; Umlaut-/Akzent-tolerant; Präfix- und Tippfehlertoleranz (Levenshtein); Ranking Titel > Alias > Tag > Überschrift > Text; Snippets mit Treffermarkierung; Schnellwechsler Strg+O/Strg+K (Fuzzy auf Titel/Alias/Pfad).
+**F5 Graph** – lokaler Graph (Tiefe 1–3) in der rechten Seitenleiste, globaler Graph als Ansicht; Zoom, Pan, Drag, Klick öffnet Notiz.
+**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung nur auf Klick gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz.
+**F7 Darstellung** – Dark/Light, Seitenleisten ein-/ausblenden, lesbare Zeilenbreite.
+
+## 6. Nicht-funktionale Anforderungen
+- Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
+- Vault mit 5.000 Notizen lädt in < 10 s.
+- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Theme/letzte Notiz).
+
+## 7. Akzeptanzkriterien V1
+1. Ein Obsidian-Vault kann in Edge geöffnet und jede Notiz gelesen werden. ✅
+2. Wikilinks navigieren, Bilder und PDFs werden eingebettet angezeigt. ✅
+3. Suche findet Treffer auch mit Tippfehler/ohne Umlaute. ✅
+4. Lokaler Graph zeigt Nachbarn der aktuellen Notiz. ✅
+5. Automatisierter Smoke-Test (Playwright) ohne Netzwerk-Requests grün. ✅
+
+## 8. Roadmap
+- V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.
+- V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
+- V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
+- V1.x: Dataview-Grundfunktionen (Tabellen/Listen), Canvas-Anzeige, Druck/PDF-Export einer Notiz.
+- V2: Schreiben (Editor, Speichern via FS Access API `readwrite`), Konfliktschutz über mtime.

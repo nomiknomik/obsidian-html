@@ -1,1 +1,38 @@
-# obsidian-html
+# Obsidian Reader
+
+Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** – läuft per Doppelklick in Microsoft Edge, ohne Installation, ohne Netzwerk.
+
+## Nutzung
+**Als App (empfohlen):** https://nomiknomik.github.io/obsidian-html/ in Edge öffnen → in der Adressleiste „App installieren“ (bzw. Menü … → Apps → Diese Website als App installieren). Danach startet der Reader wie ein Programm, funktioniert auch offline und meldet neue Versionen beim Öffnen.
+
+**Als Datei:** `obsidian-reader.html` aus GitHub → Releases herunterladen und per Doppelklick öffnen (prüft beim Öffnen ebenfalls auf neue Versionen).
+
+Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Firmen-Richtlinie gesperrt ist: **Kompatibilitätsmodus**.
+
+**Wichtig:** Der Vault wird nur lokal im Browser gelesen – auch in der Online-Version wird nichts hochgeladen. Die Seite darf technisch (CSP) nur mit ihrer eigenen Adresse sprechen und lädt dort nur `version.json`.
+
+**Kürzel:** Strg+Klick/Mittelklick neuer Tab · Alt+1–9 Tab wechseln · Alt+W Tab schließen · Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
+
+**Suche:** `wort1 wort2`, `"phrase"`, `-ausschluss`, `tag:#x` / `#x`, `path:ordner`, `file:name` – Umlaute egal, Tippfehler werden toleriert.
+
+## Funktionen
+Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
+
+## Datenschutz & Sicherheit
+- Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash, `connect-src 'self'` + Update-Host (nur `version.json`).
+- Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
+- Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (gespeichert werden nur Theme, letzte Notiz, Ordner-Handle).
+
+## Updates
+- Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).
+- Installierte App: Service Worker erkennt die neue Version → Hinweis „Jetzt aktualisieren“.
+- HTML-Datei: prüft beim Öffnen `version.json` und verlinkt die neue Version.
+- Archiv: Tag `vX.Y.Z` pushen → Release mit `obsidian-reader.html` + `version.json` (SHA-256).
+
+## Entwicklung
+```
+npm install
+npm run build      # → dist/obsidian-reader.html
+npm test           # Build + Playwright-Smoke-Test mit test/sample-vault (benötigt playwright)
+```
+Struktur: `src/index.html` (Gerüst), `src/styles.css`, `src/js/*` (util, vault, markdown, search, graph, app), `scripts/build.mjs` (inlined alles, berechnet CSP-Hash). Anforderungen: [docs/PRD.md](docs/PRD.md), Recherche: [docs/RESEARCH.md](docs/RESEARCH.md).

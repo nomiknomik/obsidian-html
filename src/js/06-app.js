@@ -1,0 +1,656 @@
+/* Oberfläche & Ablauf */
+(() => {
+  const { $, $$, el } = OR;
+  const app = OR.app = { vault: null, search: null, current: null, highlight: null, folderOpen: new Set() };
+  const view = $('#view'), welcome = $('#welcome');
+
+  const CALLOUTS = {
+    note: ['✎', '#448aff'], info: ['ℹ', '#00b8d4'], todo: ['☑', '#448aff'], abstract: ['☰', '#00b0ff'], summary: ['☰', '#00b0ff'], tldr: ['☰', '#00b0ff'],
+    tip: ['🔥', '#00bfa5'], hint: ['🔥', '#00bfa5'], important: ['🔥', '#00bfa5'], success: ['✓', '#08b94e'], check: ['✓', '#08b94e'], done: ['✓', '#08b94e'],
+    question: ['?', '#e0ac00'], help: ['?', '#e0ac00'], faq: ['?', '#e0ac00'], warning: ['⚠', '#ec7500'], caution: ['⚠', '#ec7500'], attention: ['⚠', '#ec7500'],
+    failure: ['✗', '#e93147'], fail: ['✗', '#e93147'], missing: ['✗', '#e93147'], danger: ['⚡', '#e93147'], error: ['⚡', '#e93147'], bug: ['🐞', '#e93147'],
+    example: ['▤', '#7c4dff'], quote: ['❝', '#9e9e9e'], cite: ['❝', '#9e9e9e']
+  };
+
+  /* ---------- Vault laden ---------- */
+  const loadStatus = $('#load-status');
+  const status = msg => { loadStatus.textContent = msg; $('#st-left').textContent = msg; };
+
+  async function openPicker() {
+    if (!window.showDirectoryPicker) { $('#dir-input').click(); return; }
+    try {
+      const h = await window.showDirectoryPicker({ id: 'obsidian-vault', mode: 'read' });
+      await loadHandle(h);
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.warn(e);
+      status('Ordnerauswahl blockiert (evtl. Firmen-Richtlinie) – bitte Kompatibilitätsmodus nutzen.');
+      $('#dir-input').click();
+    }
+  }
+
+  async function loadHandle(h) {
+    status('Lese Ordner …');
+    const v = await OR.Vault.fromHandle(h, status);
+    await OR.idb.set('lastHandle', h);
+    await finish(v);
+  }
+
+  async function finish(v) {
+    if (!v.files.size) { status('Der Ordner enthält keine Dateien.'); return; }
+    await v.load(status);
+    app.vault?.dispose();
+    app.vault = v;
+    app.search = new OR.Search(v);
+    $('#app').classList.remove('no-vault');
+    $('#vault-name').textContent = v.name;
+    document.title = v.name + ' – Obsidian Reader';
+    renderTree();
+    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size} Anhänge · ${v.unresolved} offene Links`;
+    renderBookmarks();
+    const saved = OR.store.get('tabs.' + v.name, null);
+    app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
+    app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
+    const last = app.tabs[app.tab]?.path || OR.store.get('last.' + v.name);
+    if (/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) { await v.stats(); renderTree(); }
+    const fromHash = parseHash();
+    if (!app.tabs.length) app.tabs = [{ path: null }];
+    renderTabs();
+    if (fromHash && v.files.has(fromHash.path)) route();
+    else if (last === '#graph') showGraph();
+    else if (last && v.files.has(last)) go(last);
+    else {
+      const start = [...v.notes.keys()].find(p => /^(readme|index|start|home|welcome|willkommen)\.md$/i.test(p)) || [...v.notes.keys()].sort(OR.collator.compare)[0];
+      if (start) go(start); else showGraph();
+    }
+  }
+
+  async function showRecent() {
+    const h = await OR.idb.get('lastHandle');
+    if (!h || !h.requestPermission) return;
+    const b = $('#btn-recent');
+    b.hidden = false;
+    b.textContent = `Zuletzt geöffnet: ${h.name}`;
+    b.onclick = async () => {
+      try {
+        if ((await h.requestPermission({ mode: 'read' })) === 'granted') await loadHandle(h);
+      } catch (e) { status('Zugriff nicht möglich: ' + e.message); }
+    };
+  }
+
+  async function reload() {
+    if (!app.vault) return;
+    if (app.vault.handle) { const cur = app.current; await loadHandle(app.vault.handle); if (cur && app.vault.files.has(cur)) show(cur); }
+    else $('#dir-input').click();
+  }
+
+  /* ---------- Dateibaum ---------- */
+  function renderTree() {
+    const root = { dirs: new Map(), files: [] };
+    for (const f of app.vault.files.values()) {
+      const parts = f.path.split('/'); let node = root;
+      for (const d of parts.slice(0, -1)) { if (!node.dirs.has(d)) node.dirs.set(d, { dirs: new Map(), files: [] }); node = node.dirs.get(d); }
+      node.files.push(f);
+    }
+    const build = (node, prefix) => {
+      const frag = document.createDocumentFragment();
+      const mode = OR.store.get('sort.tree', 'name-asc');
+      const dirNames = [...node.dirs.keys()].sort(OR.collator.compare);
+      if (mode === 'name-desc') dirNames.reverse();
+      for (const name of dirNames) {
+        const p = prefix ? prefix + '/' + name : name;
+        const wrap = el('div', { class: 'tree-folder' + (app.folderOpen.has(p) ? ' open' : ''), 'data-folder': p });
+        const head = el('div', { class: 'tree-item', role: 'treeitem' }, el('span', { class: 'arrow', text: '▶' }), el('span', { text: name }));
+        const kids = el('div', { class: 'tree-children' });
+        let built = false;
+        const fill = () => { if (!built) { kids.append(build(node.dirs.get(name), p)); built = true; } };
+        if (app.folderOpen.has(p)) fill();
+        head.onclick = () => { fill(); wrap.classList.toggle('open'); wrap.classList.contains('open') ? app.folderOpen.add(p) : app.folderOpen.delete(p); };
+        wrap.append(head, kids); frag.append(wrap);
+      }
+      for (const f of node.files.sort(OR.sorter(mode, f => f.kind === 'note' ? OR.stem(f.name) : f.name))) {
+        const label = f.kind === 'note' ? OR.stem(f.name) : f.name;
+        const item = el('div', { class: 'tree-item f-' + f.kind, 'data-path': f.path, role: 'treeitem', title: f.path },
+          el('span', { class: 'arrow' }), el('span', { text: label }), f.kind !== 'note' ? el('span', { class: 'ext', text: f.ext }) : null);
+        item.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(f.path);
+        frag.append(item);
+      }
+      return frag;
+    };
+    $('#tree').replaceChildren(build(root, ''));
+  }
+
+  const sortSel = $('#tree-sort');
+  sortSel.value = OR.store.get('sort.tree', 'name-asc');
+  sortSel.onchange = async () => {
+    OR.store.set('sort.tree', sortSel.value);
+    if (!app.vault) return;
+    if (sortSel.value !== 'name-asc' && sortSel.value !== 'name-desc') await app.vault.stats();
+    renderTree();
+    if (app.current) revealInTree(app.current);
+  };
+
+  function revealInTree(path) {
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const p = parts.slice(0, i).join('/');
+      const f = $$('.tree-folder').find(x => x.dataset.folder === p);
+      if (f && !f.classList.contains('open')) f.firstChild.click();
+    }
+    $$('.tree-item.active').forEach(x => x.classList.remove('active'));
+    const it = $$('.tree-item').find(x => x.dataset.path === path);
+    if (it) { it.classList.add('active'); it.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  /* ---------- Routing ---------- */
+  function parseHash() {
+    const m = /^#\/(.*)$/.exec(location.hash);
+    if (!m) return null;
+    const [p, s] = m[1].split('::');
+    try { return { path: decodeURIComponent(p), sub: s ? decodeURIComponent(s) : '' }; } catch { return null; }
+  }
+  function go(path, sub = '') {
+    const h = '#/' + encodeURIComponent(path) + (sub ? '::' + encodeURIComponent(sub) : '');
+    if (location.hash === h) route(); else location.hash = h;
+  }
+  function route() {
+    if (!app.vault) return;
+    if (location.hash === '#graph') return showGraph();
+    const r = parseHash();
+    if (r && app.vault.files.has(r.path)) show(r.path, r.sub);
+  }
+  window.addEventListener('hashchange', route);
+
+  /* ---------- Anzeige ---------- */
+  async function show(path, sub = '') {
+    const f = app.vault.files.get(path);
+    setTabPath(path);
+    if (app.current !== path || !view.querySelector('.note,.viewer')) {
+      app.current = path;
+      OR.store.set('last.' + app.vault.name, path);
+      $('#crumbs').replaceChildren(...path.split('/').flatMap((p, i, a) => i < a.length - 1 ? [p, ' / '] : [el('b', { text: f.kind === 'note' ? OR.stem(p) : p })]));
+      revealInTree(path);
+      if (f.kind === 'note') await renderNote(path);
+      else await renderFile(f);
+      view.scrollTop = 0;
+      updateSidebar(path);
+    }
+    if (sub) scrollToSub(sub);
+    if (app.highlight) { highlightWords(view.querySelector('.note'), app.highlight); app.highlight = null; }
+  }
+
+  async function renderNote(path) {
+    const n = app.vault.notes.get(path);
+    const art = el('article', { class: 'note' }, el('div', { class: 'note-title', text: n.title }));
+    if (n.fm && Object.keys(n.fm).length) art.append(properties(n.fm));
+    const body = el('div', { class: 'note-body' });
+    body.append(OR.md.render(prep(n.body)));
+    art.append(body);
+    view.replaceChildren(art);
+    await post(body, path, 0);
+  }
+
+  const prep = s => s.replace(/[ \t]\^([A-Za-z0-9-]+)[ \t]*$/gm, (_, id) => ` <span class="block-id" data-block="${id}"></span>`);
+
+  function properties(fm) {
+    const dl = el('dl');
+    for (const [k, v] of Object.entries(fm)) {
+      const dd = el('dd');
+      const vals = Array.isArray(v) ? v : [v];
+      vals.forEach((x, i) => {
+        if (i) dd.append(', ');
+        if (/^tags?$/i.test(k)) dd.append(tagEl(String(x).replace(/^#/, '')));
+        else { const wl = /^\[\[(.+)\]\]$/.exec(String(x)); wl ? dd.append(linkEl(OR.parseTarget(wl[1]))) : dd.append(String(x)); }
+      });
+      dl.append(el('dt', { text: k }), dd);
+    }
+    return el('details', { class: 'properties', open: true }, el('summary', { text: 'Eigenschaften' }), dl);
+  }
+
+  const tagEl = t => el('a', { class: 'tag', href: '#', 'data-tag': t, text: '#' + t });
+  const linkEl = t => el('a', { class: 'internal-link', href: '#', 'data-href': t.path, 'data-sub': t.sub, text: t.alias || t.path });
+
+  /* Nachbearbeitung: Links, Tags, Callouts, Embeds, Bilder */
+  async function post(root, from, depth) {
+    // Callouts
+    for (const bq of $$('blockquote', root)) {
+      const p = bq.firstElementChild;
+      if (!p || p.tagName !== 'P') continue;
+      const m = /^\[!([\w-]+)\]([+-]?)[ \t]*([^\n]*)/.exec(p.textContent);
+      if (!m) continue;
+      const type = m[1].toLowerCase(), [icon, color] = CALLOUTS[type] || CALLOUTS.note;
+      // Titelzeile aus erstem Absatz entfernen (bis zum ersten Zeilenumbruch)
+      const titleFrag = document.createDocumentFragment();
+      let node = p.firstChild, first = true;
+      while (node && node.nodeName !== 'BR') {
+        const next = node.nextSibling;
+        if (first && node.nodeType === 3) node.textContent = node.textContent.replace(/^\[![\w-]+\][+-]?[ \t]*/, '');
+        first = false; titleFrag.append(node); node = next;
+      }
+      if (node && node.nodeName === 'BR') node.remove();
+      const title = el('div', { class: 'callout-title' }, el('span', { text: icon }));
+      title.append(titleFrag.textContent.trim() ? titleFrag : type.charAt(0).toUpperCase() + type.slice(1));
+      if (!p.textContent.trim() && !p.querySelector('img,.embed-ph')) p.remove();
+      const bodyEl = el('div', { class: 'callout-body' }, ...bq.childNodes);
+      const c = el('div', { class: 'callout' + (m[2] ? ' foldable' : '') + (m[2] === '-' ? ' folded' : ''), 'data-callout': type }, title, bodyEl);
+      c.style.setProperty('--c', color);
+      bq.replaceWith(c);
+    }
+    // Tags in Textknoten
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('code,pre,a,.callout-title') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const t of texts) {
+      OR.TAG_RE.lastIndex = 0;
+      if (!OR.TAG_RE.test(t.data)) continue;
+      OR.TAG_RE.lastIndex = 0;
+      const frag = document.createDocumentFragment(); let last = 0;
+      for (const m of t.data.matchAll(OR.TAG_RE)) {
+        const s = m.index + m[1].length;
+        frag.append(t.data.slice(last, s), tagEl(m[2])); last = s + 1 + m[2].length;
+      }
+      frag.append(t.data.slice(last)); t.replaceWith(frag);
+    }
+    // interne Links
+    for (const a of $$('a.internal-link', root)) {
+      const target = a.dataset.href ? app.vault.resolve(a.dataset.href, from) : from;
+      if (target) { a.dataset.target = target; a.title = target; } else { a.classList.add('unresolved'); a.title = 'Nicht gefunden: ' + a.dataset.href; }
+    }
+    // Bilder mit lokaler Quelle
+    for (const img of $$('img[data-vault-src]', root)) {
+      const p = app.vault.resolve(img.dataset.vaultSrc, from);
+      if (p) img.src = await app.vault.url(p); else img.replaceWith(el('span', { class: 'embed-missing', text: '⚠ Bild nicht gefunden: ' + img.dataset.vaultSrc }));
+    }
+    // Embeds
+    for (const ph of $$('.embed-ph', root)) await embed(ph, from, depth);
+    // Formeln (KaTeX, ohne \href/\url-Vertrauen)
+    for (const m of $$('.math[data-tex]', root)) {
+      try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains('math-block'), throwOnError: false, trust: false, strict: 'ignore' }); }
+      catch (err) { m.textContent = m.dataset.tex; m.classList.add('math-error'); }
+    }
+  }
+
+  async function embed(ph, from, depth) {
+    const { embed: link, sub, alias } = ph.dataset;
+    const p = link ? app.vault.resolve(link, from) : from;
+    if (!p) { ph.replaceWith(el('span', { class: 'embed-missing', text: '⚠ Nicht gefunden: ' + link })); return; }
+    const f = app.vault.files.get(p);
+    const size = /^(\d+)(?:x(\d+))?$/.exec(alias || '');
+    if (f.kind === 'image') {
+      const img = el('img', { alt: size ? f.name : (alias || f.name), src: await app.vault.url(p) });
+      if (size) { img.width = +size[1]; if (size[2]) img.height = +size[2]; }
+      ph.replaceWith(img);
+    } else if (f.kind === 'pdf') {
+      const u = await app.vault.url(p);
+      const page = /page=(\d+)/.exec(sub || '');
+      ph.replaceWith(el('div', { class: 'embed pdf' },
+        el('iframe', { class: 'pdf-embed', src: u + (page ? '#page=' + page[1] : ''), title: f.name }),
+        el('div', { class: 'pdf-actions' }, el('a', { href: u, target: '_blank', rel: 'noopener', text: '↗ ' + f.name + ' in neuem Tab öffnen' }))));
+    } else if (f.kind === 'audio' || f.kind === 'video') {
+      ph.replaceWith(el(f.kind, { class: 'media-embed', controls: true, src: await app.vault.url(p) }));
+    } else if (f.kind === 'note') {
+      if (depth >= 3) { ph.replaceWith(linkEl({ path: link, sub, alias: OR.stem(p) })); return; }
+      const n = app.vault.notes.get(p);
+      const src = sub ? OR.md.section(n.body, sub) : n.body;
+      const box = el('div', { class: 'embed note-embed' }, el('div', { class: 'embed-title' }, el('a', { class: 'internal-link', href: '#', 'data-href': p, 'data-sub': sub, 'data-target': p, text: '⧉ ' + OR.stem(p) + (sub ? ' › ' + sub : '') })));
+      const inner = el('div');
+      inner.append(src == null ? el('span', { class: 'embed-missing', text: 'Abschnitt nicht gefunden: ' + sub }) : OR.md.render(prep(src)));
+      box.append(inner);
+      ph.replaceWith(box);
+      await post(inner, p, depth + 1);
+    } else {
+      ph.replaceWith(el('span', { class: 'embed-missing', text: '📎 ' + f.name }));
+    }
+  }
+
+  async function renderFile(f) {
+    const u = await app.vault.url(f.path);
+    const box = el('div', { class: 'viewer' });
+    if (f.kind === 'image') box.append(el('img', { src: u, alt: f.name }));
+    else if (f.kind === 'pdf') box.append(el('a', { href: u, target: '_blank', rel: 'noopener', text: '↗ In neuem Tab öffnen' }), el('iframe', { src: u, title: f.name }));
+    else if (f.kind === 'audio' || f.kind === 'video') box.append(el(f.kind, { src: u, controls: true }));
+    else box.append(el('p', { class: 'muted', text: `„${f.name}“ kann nicht angezeigt werden (Dateityp .${f.ext}).` }), el('a', { href: u, download: f.name, text: '⬇ Datei herunterladen' }));
+    view.replaceChildren(box);
+  }
+
+  function scrollToSub(sub) {
+    if (sub.startsWith('^')) {
+      const b = $$('[data-block]', view).find(x => x.dataset.block === sub.slice(1));
+      const t = b?.closest('li,p,blockquote,div') || b;
+      if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1500); }
+      return;
+    }
+    const s = OR.norm(sub.replace(/^\^/, ''));
+    const h = $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading) === s) || $$('[data-heading]', view).find(x => OR.norm(x.dataset.heading).includes(s));
+    if (h) h.scrollIntoView({ block: 'start' });
+  }
+
+  function highlightWords(root, words) {
+    if (!root || !words.length) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
+    let first = null;
+    for (const t of texts) {
+      const n = OR.norm(t.data); const ranges = [];
+      for (const w of words) { let i = n.indexOf(w); while (i >= 0) { ranges.push([i, i + w.length]); i = n.indexOf(w, i + w.length); } }
+      if (!ranges.length) continue;
+      ranges.sort((a, b) => a[0] - b[0]);
+      const frag = document.createDocumentFragment(); let last = 0;
+      for (const [a, b] of ranges) { if (a < last) continue; frag.append(t.data.slice(last, a)); const m = el('mark', { class: 'search-hit', text: t.data.slice(a, b) }); first ||= m; frag.append(m); last = b; }
+      frag.append(t.data.slice(last)); t.replaceWith(frag);
+    }
+    first?.scrollIntoView({ block: 'center' });
+  }
+
+  /* ---------- Rechte Seitenleiste ---------- */
+  function updateSidebar(path) {
+    const n = app.vault.notes.get(path);
+    $('#outline').replaceChildren(...(n ? n.headings.map(h => { const d = el('div', { text: h.text, title: h.text }); d.style.paddingLeft = (h.level - 1) * 12 + 6 + 'px'; d.onclick = () => scrollToSub(h.text); return d; }) : []));
+    const bl = [...(app.vault.backlinks.get(path) || [])].sort(OR.collator.compare);
+    $('#bl-count').textContent = bl.length;
+    $('#backlinks').replaceChildren(...bl.map(p => linkItem(p)));
+    const outs = n ? n.links.filter(l => l.path) : [];
+    const seen = new Set();
+    const items = [];
+    for (const l of outs) { const k = l.resolved || '?' + l.path; if (seen.has(k)) continue; seen.add(k); items.push(l.resolved ? linkItem(l.resolved) : el('div', { class: 'link-item missing', text: '∅ ' + l.path })); }
+    $('#ol-count').textContent = items.length;
+    $('#outlinks').replaceChildren(...items);
+    localGraph();
+  }
+  const linkItem = p => { const d = el('div', { class: 'link-item', text: OR.stem(p), title: p }); d.onclick = () => go(p); return d; };
+
+  function neighbors(p) {
+    const s = new Set([...(app.vault.notes.get(p)?.out || [])].filter(q => app.vault.notes.has(q)));
+    for (const b of app.vault.backlinks.get(p) || []) s.add(b);
+    return s;
+  }
+
+  let lg;
+  function localGraph() {
+    if (!app.current) return;
+    lg ||= new OR.Graph($('#local-graph'), p => go(p));
+    const depth = +$('#graph-depth').value;
+    const seen = new Set([app.current]); let frontier = [app.current];
+    for (let d = 0; d < depth && seen.size < 300; d++) {
+      const next = [];
+      for (const p of frontier) for (const q of neighbors(p)) if (!seen.has(q)) { seen.add(q); next.push(q); }
+      frontier = next;
+    }
+    const nodes = [...seen].map(id => ({ id, label: OR.stem(id) }));
+    const edges = [];
+    for (const a of seen) for (const b of app.vault.notes.get(a)?.out || []) if (seen.has(b) && b !== a) edges.push([a, b]);
+    lg.set(nodes, edges, app.current);
+  }
+  $('#graph-depth').onchange = localGraph;
+
+  function showGraph() {
+    if (!app.vault) return;
+    if (location.hash !== '#graph') { location.hash = '#graph'; return; }
+    app.current = null;
+    setTabPath('#graph');
+    $('#crumbs').replaceChildren(el('b', { text: 'Graph' }));
+    const notes = [...app.vault.notes.values()];
+    const cap = 1500;
+    const list = notes.length > cap ? notes.slice().sort((a, b) => (b.out.size + (app.vault.backlinks.get(b.path)?.size || 0)) - (a.out.size + (app.vault.backlinks.get(a.path)?.size || 0))).slice(0, cap) : notes;
+    const ids = new Set(list.map(n => n.path));
+    const canvas = el('canvas');
+    view.replaceChildren(el('div', { class: 'graph-view' }, canvas, el('div', { class: 'gv-info', text: `${list.length} Notizen${notes.length > cap ? ` (Top ${cap} von ${notes.length})` : ''} · Mausrad = Zoom · Ziehen = Verschieben` })));
+    const g = new OR.Graph(canvas, p => go(p));
+    const edges = [];
+    for (const n of list) for (const b of n.out) if (ids.has(b)) edges.push([n.path, b]);
+    g.set(list.map(n => ({ id: n.path, label: n.title })), edges, null);
+  }
+
+  /* ---------- Suche ---------- */
+  const runSearch = OR.debounce(() => {
+    const q = $('#search-input').value;
+    const out = $('#search-results');
+    if (!app.search || !q.trim()) { out.replaceChildren(); $('#search-info').textContent = ''; return; }
+    const t0 = performance.now();
+    const { results, fuzzy, total } = app.search.search(q, 2000);
+    const sm = $('#search-sort').value;
+    if (sm !== 'score') results.sort(OR.sorter(sm, r => r.doc.note.title, r => app.vault.files.get(r.path)));
+    $('#search-info').textContent = `${total || 0} Treffer · ${Math.round(performance.now() - t0)} ms` + (fuzzy.length ? ` · ähnlich: ${fuzzy.slice(0, 5).join(', ')}` : '');
+    out.replaceChildren(...results.slice(0, 100).map(r => {
+      const words = [...new Set(r.hits)];
+      const d = el('div', { class: 'sr' }, el('div', { class: 'sr-title', text: r.doc.note.title }), el('div', { class: 'sr-path', text: r.path }));
+      for (const s of app.search.snippets(r.doc, words, 2)) {
+        const sn = el('div', { class: 'sr-snip' }); let last = 0; const ranges = [];
+        for (const w of words) { let i = s.norm.indexOf(w); while (i >= 0) { ranges.push([i, i + w.length]); i = s.norm.indexOf(w, i + w.length); } }
+        ranges.sort((a, b) => a[0] - b[0]);
+        if (s.pre) sn.append('… ');
+        for (const [a, b] of ranges) { if (a < last) continue; sn.append(s.text.slice(last, a), el('mark', { text: s.text.slice(a, b) })); last = b; }
+        sn.append(s.text.slice(last) + (s.post ? ' …' : ''));
+        d.append(sn);
+      }
+      d.onclick = () => { app.highlight = words; if (app.current === r.path) { app.current = null; } go(r.path); };
+      return d;
+    }));
+  }, 150);
+  $('#search-input').addEventListener('input', runSearch);
+  $('#search-sort').value = OR.store.get('sort.search', 'score');
+  $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); runSearch(); };
+
+  function openSearch(q) {
+    setTab('search');
+    $('#app').classList.remove('hide-left');
+    const i = $('#search-input');
+    if (q != null) { i.value = q; runSearch(); }
+    i.focus(); i.select();
+  }
+
+  function setTab(t) {
+    $$('.pane-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    $$('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t));
+  }
+  $$('.pane-tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+
+  /* ---------- Schnellwechsler ---------- */
+  let swSel = 0, swItems = [];
+  function openSwitcher() {
+    if (!app.search) return;
+    $('#switcher').hidden = false;
+    const i = $('#switcher-input'); i.value = ''; swFill(); i.focus();
+  }
+  function swFill() {
+    swItems = app.search.quick($('#switcher-input').value);
+    swSel = 0;
+    $('#switcher-list').replaceChildren(...swItems.map((r, i) => {
+      const f = app.vault.files.get(r.path);
+      const d = el('div', { class: 'sw' + (i === 0 ? ' sel' : '') }, (f.kind === 'note' ? OR.stem(r.path) : f.name) + (r.alias ? ` (${r.alias})` : ''), el('small', { text: OR.dirname(r.path) }));
+      d.onclick = () => { $('#switcher').hidden = true; go(r.path); };
+      return d;
+    }));
+  }
+  $('#switcher-input').addEventListener('input', swFill);
+  $('#switcher-input').addEventListener('keydown', e => {
+    const items = $$('.sw');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      swSel = (swSel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % Math.max(1, items.length);
+      items.forEach((x, i) => x.classList.toggle('sel', i === swSel));
+      items[swSel]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && swItems[swSel]) { $('#switcher').hidden = true; go(swItems[swSel].path); }
+  });
+
+  /* ---------- Über & Updates ---------- */
+  function openAbout() {
+    $('#about-version').textContent = 'v' + OR_BUILD.version;
+    $('#about-build').textContent = `Build ${OR_BUILD.date}` + (OR_BUILD.updateUrl ? ` · Update-Quelle: ${new URL(OR_BUILD.updateUrl).host}` : ' · keine Update-Quelle konfiguriert');
+    $('#update-result').textContent = '';
+    $('#about').hidden = false;
+  }
+  const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  /* ---------- Updates & installierbare App (PWA) ---------- */
+  const isWeb = location.protocol === 'https:' || location.hostname === 'localhost';
+  function showBanner(text, label, action) {
+    $('#update-text').textContent = text;
+    const b = $('#update-action'); b.textContent = label; b.onclick = action;
+    $('#update-banner').hidden = false;
+  }
+  $('#update-close').onclick = () => { $('#update-banner').hidden = true; };
+
+  if (isWeb && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const offer = w => showBanner('Neue Version verfügbar.', 'Jetzt aktualisieren', () => { app.updating = true; w.postMessage('skipWaiting'); });
+      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
+      });
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    }).catch(e => console.warn('Service Worker:', e.message));
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.updating && !reloading) { reloading = true; location.reload(); } });
+  }
+
+  /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies) */
+  async function checkUpdate(silent) {
+    const out = $('#update-result');
+    if (!OR_BUILD.updateUrl) { if (!silent) out.textContent = 'Keine Update-Quelle konfiguriert.'; return; }
+    if (!silent) out.textContent = 'Prüfe …';
+    try {
+      const url = isWeb ? new URL('version.json', location.href).href : OR_BUILD.updateUrl;
+      const j = await (await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
+      if (cmpVer(j.version, OR_BUILD.version) > 0) {
+        if (isWeb) {
+          const reg = await navigator.serviceWorker?.getRegistration();
+          if (reg) reg.update().catch(() => {}); else showBanner(`Version ${j.version} verfügbar.`, 'Neu laden', () => location.reload());
+        } else {
+          showBanner(`Version ${j.version} verfügbar.`, 'Online-Version öffnen', () => window.open(j.download, '_blank', 'noopener'));
+        }
+        if (!silent) out.replaceChildren(`Neue Version ${j.version} verfügbar (${j.date}). `, el('a', { href: j.download, target: '_blank', rel: 'noopener noreferrer', text: 'Öffnen' }));
+      } else if (!silent) out.textContent = `Du hast die aktuelle Version (${OR_BUILD.version}).`;
+    } catch (e) { if (!silent) out.textContent = 'Update-Prüfung fehlgeschlagen (offline?): ' + e.message; }
+  }
+  $('#btn-update').onclick = () => checkUpdate(false);
+  if (OR.store.get('autoUpdate', true) && navigator.onLine) setTimeout(() => checkUpdate(true), 1500);
+
+  /* ---------- Events ---------- */
+  view.addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (a?.classList.contains('internal-link')) {
+      e.preventDefault();
+      if (a.dataset.target) (e.ctrlKey || e.metaKey ? openTab : go)(a.dataset.target, a.dataset.sub);
+      return;
+    }
+    const href = a?.getAttribute('href') || '';
+    if (a && !a.classList.contains('internal-link') && !a.classList.contains('tag') && href.length > 1 && href.startsWith('#')) {
+      e.preventDefault();
+      $$('[id]', view).find(x => x.id === href.slice(1))?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (a?.classList.contains('tag')) { e.preventDefault(); openSearch('tag:#' + a.dataset.tag); return; }
+    const ct = e.target.closest('.callout.foldable > .callout-title');
+    if (ct) ct.parentElement.classList.toggle('folded');
+  });
+
+  view.addEventListener('auxclick', e => {
+    const a = e.button === 1 && e.target.closest('a.internal-link');
+    if (a?.dataset.target) { e.preventDefault(); openTab(a.dataset.target, a.dataset.sub); }
+  });
+
+  /* ---------- Tabs ---------- */
+  const tabLabel = p => p === '#graph' ? 'Graph' : p ? (app.vault.files.get(p)?.kind === 'note' ? OR.stem(p) : OR.basename(p)) : 'Neuer Tab';
+  function renderTabs() {
+    $('#tabbar').replaceChildren(...app.tabs.map((t, i) => {
+      const d = el('div', { class: 'tab' + (i === app.tab ? ' active' : ''), role: 'tab', title: t.path || '' },
+        el('span', { text: tabLabel(t.path) }),
+        app.tabs.length > 1 ? el('button', { class: 'tab-x', title: 'Schließen', text: '×', onclick: e => { e.stopPropagation(); closeTab(i); } }) : null);
+      d.onclick = () => activateTab(i);
+      d.onauxclick = e => { if (e.button === 1) closeTab(i); };
+      return d;
+    }), el('button', { class: 'tab-new', title: 'Neuer Tab', text: '+', onclick: () => openTab(app.tabs[app.tab]?.path) }));
+    $('#tabbar .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function saveTabs() { if (app.vault) OR.store.set('tabs.' + app.vault.name, { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab }); }
+  function setTabPath(path) {
+    if (!app.tabs.length) app.tabs = [{ path: null }];
+    app.tabs[app.tab].path = path;
+    renderTabs(); saveTabs();
+  }
+  function activateTab(i) {
+    app.tab = Math.max(0, Math.min(i, app.tabs.length - 1));
+    const p = app.tabs[app.tab].path;
+    renderTabs(); saveTabs();
+    if (p === '#graph') showGraph(); else if (p) go(p);
+  }
+  function openTab(path, sub = '') {
+    app.tabs.splice(app.tab + 1, 0, { path: null });
+    app.tab++;
+    if (path === '#graph') showGraph(); else if (path) go(path, sub); else { renderTabs(); }
+  }
+  function closeTab(i) {
+    if (app.tabs.length < 2) return;
+    app.tabs.splice(i, 1);
+    if (app.tab > i || app.tab >= app.tabs.length) app.tab--;
+    activateTab(app.tab);
+  }
+
+  /* ---------- Lesezeichen (aus .obsidian/bookmarks.json, nur lesen) ---------- */
+  function renderBookmarks() {
+    const box = $('#bookmarks');
+    const build = items => items.map(it => {
+      if (it.type === 'group') {
+        const g = el('div', { class: 'bm-group' }, el('div', { class: 'bm-title', text: '▾ ' + (it.title || 'Gruppe') }), el('div', { class: 'bm-items' }, ...build(it.items || [])));
+        g.firstChild.onclick = () => g.classList.toggle('closed');
+        return g;
+      }
+      if (it.type === 'search') { const d = el('div', { class: 'link-item', text: '🔍 ' + (it.title || it.query) }); d.onclick = () => openSearch(it.query); return d; }
+      if (it.type === 'folder') { const d = el('div', { class: 'link-item', text: '📁 ' + (it.title || it.path) }); d.onclick = () => { setTab('files'); revealInTree(it.path + '/'); }; return d; }
+      if (it.type === 'graph') { const d = el('div', { class: 'link-item', text: '🕸 ' + (it.title || 'Graph') }); d.onclick = showGraph; return d; }
+      const p = it.path && app.vault.resolve(it.path);
+      const sub = (it.subpath || '').replace(/^#/, '');
+      const d = el('div', { class: 'link-item' + (p ? '' : ' missing'), title: it.path || '', text: (it.title || (p ? tabLabel(p) : it.path || '?')) + (sub && !it.title ? ' › ' + sub : '') });
+      if (p) d.onclick = e => (e.ctrlKey || e.metaKey ? openTab : go)(p, sub);
+      return d;
+    });
+    const items = build(app.vault.bookmarks);
+    box.replaceChildren(...(items.length ? items : [el('p', { class: 'muted', text: 'Keine Lesezeichen im Vault gefunden. Lesezeichen, die du in Obsidian setzt (.obsidian/bookmarks.json), erscheinen hier.' })]));
+  }
+
+  const acts = {
+    files: () => { setTab('files'); $('#app').classList.remove('hide-left'); },
+    search: () => openSearch(),
+    switcher: openSwitcher,
+    graph: showGraph,
+    open: openPicker,
+    reload,
+    theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; OR.store.set('theme', t); lg?.draw(); },
+    about: openAbout
+  };
+  $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
+  $('#btn-open').onclick = openPicker;
+  $('#dir-input').onchange = e => {
+    const files = [...e.target.files];
+    e.target.value = ''; // Chromium: Formularzustand mit (Umlaut-)Pfaden bei Hash-Navigation vermeiden
+    if (files.length) { status('Lese Dateien …'); finish(OR.Vault.fromFileList(files)); }
+  };
+  $('#btn-back').onclick = () => history.back();
+  $('#btn-fwd').onclick = () => history.forward();
+  $('#toggle-left').onclick = () => $('#app').classList.toggle('hide-left');
+  $('#toggle-right').onclick = () => $('#app').classList.toggle('hide-right');
+  $('#collapse-all').onclick = () => { app.folderOpen.clear(); $$('.tree-folder.open').forEach(f => f.classList.remove('open')); };
+  $$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.hasAttribute('data-close')) m.hidden = true; }));
+
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') $$('.modal').forEach(m => m.hidden = true);
+    else if (mod && (k === 'o' || k === 'k' || k === 'p')) { e.preventDefault(); openSwitcher(); }
+    else if (mod && e.shiftKey && k === 'f') { e.preventDefault(); openSearch(); }
+    else if (mod && k === 'g') { e.preventDefault(); showGraph(); }
+    else if (e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); activateTab(e.key === '9' ? app.tabs.length - 1 : +e.key - 1); }
+    else if (e.altKey && k === 'w') { e.preventDefault(); closeTab(app.tab); }
+  });
+
+  // Ordner per Drag & Drop
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', async e => {
+    e.preventDefault();
+    const item = [...e.dataTransfer.items].find(i => i.kind === 'file');
+    if (item?.getAsFileSystemHandle) { const h = await item.getAsFileSystemHandle(); if (h?.kind === 'directory') loadHandle(h); }
+  });
+
+  document.documentElement.dataset.theme = OR.store.get('theme', 'dark');
+  if (!window.showDirectoryPicker) $('#btn-open').textContent = 'Vault-Ordner auswählen';
+  showRecent();
+})();

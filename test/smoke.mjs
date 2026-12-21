@@ -1,0 +1,192 @@
+// Smoke-Test: lädt den Beispiel-Vault im Kompatibilitätsmodus und prüft Kernfunktionen
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import path from 'node:path';
+import fs from 'node:fs';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = path.join(root, 'test/out'); fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const problems = [], requests = [];
+page.on('console', m => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+page.on('pageerror', e => problems.push('pageerror: ' + e.message));
+page.on('dialog', d => { problems.push('dialog (XSS!): ' + d.message()); d.dismiss(); });
+page.on('request', r => { if (!/^(file|blob|data):/.test(r.url())) requests.push(r.url()); });
+
+let failed = 0;
+const check = (name, ok) => { console.log((ok ? '✓ ' : '✗ ') + name); if (!ok) failed++; };
+
+// Änderungsdaten für Sortiertest festlegen
+const sv = path.join(root, 'test/sample-vault');
+fs.utimesSync(path.join(sv, 'Besprechung 2026-12-01.md'), new Date('2026-01-01'), new Date('2026-01-01'));
+fs.utimesSync(path.join(sv, 'Referenzen.md'), new Date('2026-06-01'), new Date('2026-06-01'));
+fs.utimesSync(path.join(sv, 'Formeln.md'), new Date('2025-01-01'), new Date('2025-01-01'));
+fs.utimesSync(path.join(sv, 'Willkommen.md'), new Date('2026-12-01'), new Date('2026-12-01'));
+await page.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+await page.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
+await page.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
+await page.waitForSelector('.note-title');
+const t = s => page.locator(s).first().textContent();
+
+check('Startnotiz Willkommen geöffnet', (await t('.note-title')) === 'Willkommen');
+check('.obsidian ignoriert', !(await page.locator('#tree').textContent()).includes('.obsidian'));
+check('Frontmatter-Eigenschaften', await page.locator('.properties dt').count() >= 3);
+check('Wikilink aufgelöst', await page.locator('a.internal-link[data-target="Projekte/Projekt Alpha.md"]').count() > 0);
+check('Fehlender Link markiert', await page.locator('a.internal-link.unresolved').count() === 1);
+const tags = await page.locator('.note-body a.tag').allTextContents();
+check('Tags erkannt: ' + tags.join(' '), tags.join(' ') === '#wichtig #projekt/alpha');
+check('Kein Tag aus Code', !(await page.locator('.note-body pre').textContent()).includes('#keintag') === false && await page.locator('pre a').count() === 0);
+check('Highlight', await page.locator('.note-body mark').count() === 1);
+check('Kommentar unsichtbar', !(await page.locator('.note-body').textContent()).includes('Kommentar ist'));
+check('Callouts (2, einer eingeklappt)', await page.locator('.callout').count() === 2 && await page.locator('.callout.folded').count() === 1);
+check('Bilder als blob geladen (2)', await page.locator('.note-body img[src^="blob:"]').count() === 2);
+check('Externes Bild blockiert', await page.locator('.blocked-image').count() === 1);
+check('PDF eingebettet', await page.locator('iframe.pdf-embed[src^="blob:"]').count() === 1);
+check('Transklusion nur Abschnitt Ziele', (await page.locator('.note-embed').textContent()).includes('Datenschutz') && !(await page.locator('.note-embed').textContent()).includes('Nicht Teil'));
+check('Block-ID ausgeblendet', !(await page.locator('.note-embed').textContent()).includes('^block1'));
+check('Kein Script/onclick', await page.locator('.note-body script, .note-body [onclick], .note-body [onerror]').count() === 0);
+check('Tabelle mit Wikilink-Alias', (await page.locator('.note-body td a.internal-link').textContent()) === 'Beta-Alias');
+check('Rückverweise vorhanden', await page.locator('#backlinks .link-item').count() >= 1);
+check('Gliederung', await page.locator('#outline div').count() >= 3);
+await page.waitForTimeout(800);
+await page.screenshot({ path: path.join(out, 'note.png') });
+
+// Navigation
+await page.locator('a.internal-link[data-target="Projekte/Projekt Alpha.md"]').first().click();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Alpha');
+check('Navigation per Wikilink', true);
+await page.goBack();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Willkommen');
+check('Zurück-Navigation', true);
+
+// Suche (Tippfehler + ohne Umlaut)
+await page.keyboard.press('Control+Shift+F');
+await page.fill('#search-input', 'elektrofysiologie');
+await page.waitForSelector('.sr');
+check('Tippfehler-Suche findet Altes Projekt', (await t('.sr-title')) === 'Altes Projekt');
+await page.fill('#search-input', 'mueller');
+await page.fill('#search-input', 'muller schafer');
+await page.waitForFunction(() => document.querySelector('.sr-title')?.textContent === 'Besprechung 2026-12-01');
+check('Umlaut-tolerante Suche', true);
+await page.fill('#search-input', 'tag:#projekt');
+await page.waitForTimeout(300);
+check('Tag-Suche (inkl. Untertags)', await page.locator('.sr').count() === 2);
+await page.fill('#search-input', 'projekt -beta path:archiv');
+await page.waitForTimeout(300);
+check('Operatoren path/-', await page.locator('.sr').count() === 1);
+await page.screenshot({ path: path.join(out, 'search.png') });
+
+// Schnellwechsler mit Alias
+await page.keyboard.press('Control+o');
+await page.fill('#switcher-input', 'startseite');
+check('Schnellwechsler findet Alias', (await page.locator('.sw').first().textContent()).includes('Willkommen'));
+await page.fill('#switcher-input', 'prjbeta');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Beta');
+check('Schnellwechsler fuzzy + Enter', true);
+
+// Graph
+check('Lokaler Graph gezeichnet', await page.evaluate(() => { const c = document.querySelector('#local-graph'); return c.width > 100 && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x > 0); }));
+await page.keyboard.press('Control+g');
+await page.waitForSelector('.graph-view canvas');
+await page.waitForTimeout(1500);
+await page.screenshot({ path: path.join(out, 'graph.png') });
+check('Globaler Graph', true);
+
+// Bild-/PDF-Datei direkt öffnen
+await page.locator('#ribbon [data-act=files]').click();
+await page.locator('.tree-folder[data-folder="Anhänge"] > .tree-item').click();
+await page.locator('.tree-item[data-path="Anhänge/diagramm.png"]').click();
+await page.waitForSelector('.viewer img[src^="blob:"]');
+check('Bild im Viewer', true);
+
+// Fußnoten + Block-Referenzen
+await page.keyboard.press('Control+o');
+await page.fill('#switcher-input', 'referenzen');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Referenzen');
+check('Fußnoten gerendert', await page.locator('.note-body .footnotes li').count() === 2);
+const blk = await page.locator('.note-embed').textContent();
+check('Block-Embed zeigt nur ^block1', blk.includes('Sicherheit') && !blk.includes('Datenschutz'));
+await page.locator('.note-body a.internal-link[data-sub="^block1"]').first().click();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Beta');
+check('Block-Link springt zum Block', await page.locator('.flash').count() === 1);
+
+// Sortierung
+const rootFiles = () => page.$$eval('#tree > .tree-item', els => els.map(e => e.textContent));
+check('Sortierung Name A–Z', (await rootFiles()).join('|') === 'Besprechung 2026-12-01|Formeln|Referenzen|Willkommen');
+await page.selectOption('#tree-sort', 'mtime-desc');
+await page.waitForTimeout(200);
+check('Sortierung Geändert neu→alt', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Besprechung 2026-12-01|Formeln');
+await page.selectOption('#tree-sort', 'name-desc');
+await page.waitForTimeout(200);
+check('Sortierung Name Z–A', (await rootFiles()).join('|') === 'Willkommen|Referenzen|Formeln|Besprechung 2026-12-01' && (await page.$$eval('#tree > .tree-folder', e => e[0].dataset.folder)) === 'Projekte');
+await page.selectOption('#tree-sort', 'name-asc');
+await page.locator('#ribbon [data-act=search]').click();
+await page.fill('#search-input', 'projekt');
+await page.selectOption('#search-sort', 'name-asc');
+await page.waitForTimeout(300);
+const titles = await page.locator('.sr-title').allTextContents();
+check('Suchtreffer nach Name sortiert', titles.join('|') === [...titles].sort((a, b) => a.localeCompare(b, 'de')).join('|') && titles.length >= 3);
+
+// Formeln
+await page.keyboard.press('Control+o');
+await page.fill('#switcher-input', 'formeln');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Formeln');
+check('KaTeX inline + Block', await page.locator('.note-body .katex').count() === 2 && await page.locator('.note-body .katex-display').count() === 1);
+check('Dollar-Preise bleiben Text', (await page.locator('.note-body').textContent()).includes('5$ bis 10$'));
+await page.screenshot({ path: path.join(out, 'formeln.png') });
+
+// Lesezeichen
+await page.locator('.pane-tabs [data-tab=bookmarks]').click();
+check('Lesezeichen aus bookmarks.json', await page.locator('#bookmarks .link-item').count() === 3 && await page.locator('#bookmarks .bm-group').count() === 1);
+await page.locator('#bookmarks .link-item', { hasText: 'Transklusion' }).click();
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Willkommen');
+check('Lesezeichen mit Überschrift öffnet Notiz', true);
+
+// Tabs
+const tabCount = () => page.locator('#tabbar .tab').count();
+const before = await tabCount();
+await page.locator('.note-body a.internal-link[data-target="Projekte/Projekt Alpha.md"]').first().click({ modifiers: ['Control'] });
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Alpha');
+check('Strg+Klick öffnet neuen Tab', await tabCount() === before + 1 && (await page.locator('#tabbar .tab.active').textContent()).startsWith('Projekt Alpha'));
+await page.keyboard.press('Alt+1');
+await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Willkommen');
+check('Alt+1 wechselt zu Tab 1', true);
+await page.locator('#tabbar .tab').nth(1).locator('.tab-x').click();
+check('Tab schließen', await tabCount() === before);
+const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('or.tabs.')).length);
+check('Tabs werden gespeichert', stored === 1);
+
+check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
+const real = problems.filter(p => !/Content Security Policy|ERR_BLOCKED/.test(p));
+check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.length - real.length} von CSP geblockt)`, real.length === 0);
+// PWA über lokalen Webserver (wie GitHub Pages)
+{
+  const http = await import('node:http');
+  const types = { html: 'text/html', js: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png' };
+  const srv = http.createServer((req, res) => {
+    const f = path.join(root, 'dist', decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
+    if (!f.startsWith(path.join(root, 'dist')) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  const port = srv.address().port;
+  const ctx = await browser.newContext();
+  const p2 = await ctx.newPage();
+  const errs = []; p2.on('pageerror', e => errs.push(e.message)); p2.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p2.goto(`http://localhost:${port}/`);
+  const sw = await p2.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
+  check('Service Worker aktiv (offline nutzbar)', sw);
+  const man = await p2.evaluate(async () => (await (await fetch(document.querySelector('link[rel=manifest]').href)).json()).display);
+  check('Manifest installierbar (standalone)', man === 'standalone');
+  await ctx.setOffline(true);
+  await p2.reload();
+  check('Lädt offline aus dem Cache', (await p2.locator('#btn-open').count()) === 1);
+  check('Keine Fehler in Web-Version: ' + (errs.join(' | ') || 'keine'), errs.filter(e => !/Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)).length === 0);
+  await ctx.close(); srv.close();
+}
+await browser.close();
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
+process.exit(failed ? 1 : 0);
