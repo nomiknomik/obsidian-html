@@ -5,6 +5,9 @@
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#262626">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
 <title>Obsidian Reader</title>
 <style>{{CSS}}</style>
 </head>
@@ -73,7 +76,7 @@
         <p id="load-status" class="muted"></p>
         <ul class="privacy">
           <li>🔒 Nur-Lesen-Zugriff, keine Änderungen am Vault</li>
-          <li>🛡 Kein Netzwerkzugriff, keine Telemetrie, keine externen Bilder</li>
+          <li>🛡 Kein Datenversand, keine Telemetrie, keine externen Bilder</li>
           <li>🧹 Inhalte werden nicht im Browser gespeichert</li>
         </ul>
       </div>
@@ -90,7 +93,7 @@
     <section class="rp"><h3>Ausgehende Links <span id="ol-count" class="count"></span></h3><div id="outlinks"></div></section>
   </aside>
 
-  <footer id="status"><span id="st-left"></span><span id="st-right">🔒 Offline · Nur-Lesen</span></footer>
+  <footer id="status"><span id="st-left"></span><span id="st-right">🔒 Lokal · Nur-Lesen</span></footer>
 </div>
 
 <div id="switcher" class="modal" hidden>
@@ -105,7 +108,7 @@
   <div class="modal-box about">
     <h2>Obsidian Reader <span id="about-version"></span></h2>
     <p class="muted" id="about-build"></p>
-    <p>Offline-Leser für Obsidian-Vaults. Alle Daten bleiben lokal. Die App darf technisch (Content-Security-Policy) keine Verbindungen aufbauen – außer zur optionalen Update-Prüfung auf Knopfdruck.</p>
+    <p>Offline-Leser für Obsidian-Vaults. Alle Daten bleiben lokal. Die App darf technisch (Content-Security-Policy) nur mit ihrer eigenen Webadresse sprechen. Beim Öffnen wird lediglich die Versionsdatei (version.json) abgefragt – Vault-Inhalte werden nie übertragen.</p>
     <button id="btn-update" class="primary">Nach Updates suchen</button>
     <div id="update-result" class="muted"></div>
     <h3>Tastenkürzel</h3>
@@ -113,6 +116,7 @@
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>
+<div id="update-banner" hidden><span id="update-text"></span><button id="update-action" class="primary"></button><button id="update-close" title="Später">×</button></div>
 <input id="dir-input" type="file" webkitdirectory multiple hidden>
 <script>{{JS}}</script>
 </body>

@@ -23,6 +23,7 @@ fs.utimesSync(path.join(sv, 'Besprechung 2026-12-01.md'), new Date('2026-01-01')
 fs.utimesSync(path.join(sv, 'Referenzen.md'), new Date('2026-06-01'), new Date('2026-06-01'));
 fs.utimesSync(path.join(sv, 'Formeln.md'), new Date('2025-01-01'), new Date('2025-01-01'));
 fs.utimesSync(path.join(sv, 'Willkommen.md'), new Date('2026-12-01'), new Date('2026-12-01'));
+await page.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
 await page.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
 await page.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
 await page.waitForSelector('.note-title');
@@ -162,6 +163,30 @@ check('Tabs werden gespeichert', stored === 1);
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
 const real = problems.filter(p => !/Content Security Policy|ERR_BLOCKED/.test(p));
 check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.length - real.length} von CSP geblockt)`, real.length === 0);
+// PWA über lokalen Webserver (wie GitHub Pages)
+{
+  const http = await import('node:http');
+  const types = { html: 'text/html', js: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png' };
+  const srv = http.createServer((req, res) => {
+    const f = path.join(root, 'dist', decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
+    if (!f.startsWith(path.join(root, 'dist')) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+  }).listen(0);
+  const port = srv.address().port;
+  const ctx = await browser.newContext();
+  const p2 = await ctx.newPage();
+  const errs = []; p2.on('pageerror', e => errs.push(e.message)); p2.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p2.goto(`http://localhost:${port}/`);
+  const sw = await p2.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
+  check('Service Worker aktiv (offline nutzbar)', sw);
+  const man = await p2.evaluate(async () => (await (await fetch(document.querySelector('link[rel=manifest]').href)).json()).display);
+  check('Manifest installierbar (standalone)', man === 'standalone');
+  await ctx.setOffline(true);
+  await p2.reload();
+  check('Lädt offline aus dem Cache', (await p2.locator('#btn-open').count()) === 1);
+  check('Keine Fehler in Web-Version: ' + (errs.join(' | ') || 'keine'), errs.filter(e => !/Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)).length === 0);
+  await ctx.close(); srv.close();
+}
 await browser.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
 process.exit(failed ? 1 : 0);

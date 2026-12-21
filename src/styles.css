@@ -144,4 +144,7 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .keys{font-size:13px;color:var(--text-muted);padding-left:18px}
 kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:0 4px;font-size:11px}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:5px}
+#update-banner{position:fixed;right:16px;bottom:36px;z-index:20;display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px #0006;font-size:13px}
+#update-banner[hidden]{display:none}
+#update-banner .primary{padding:5px 10px}
 @media print{#ribbon,#left,#right,#status,#view-header{display:none}#app{display:block}#view{overflow:visible}}

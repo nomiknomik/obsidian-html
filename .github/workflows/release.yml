@@ -14,9 +14,6 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm run build
-        env:
-          UPDATE_URL: ${{ vars.UPDATE_URL }}
-          DOWNLOAD_URL: ${{ vars.DOWNLOAD_URL }}
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -24,10 +21,3 @@ jobs:
           files: |
             dist/obsidian-reader.html
             dist/version.json
-      - name: Cloudflare Pages (optional, nur wenn Secrets gesetzt)
-        if: env.CF_TOKEN != ''
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler@3 pages deploy dist --project-name=obsidian-reader --branch=main

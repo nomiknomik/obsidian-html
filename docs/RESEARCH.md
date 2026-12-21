@@ -22,3 +22,9 @@
 
 ## R5 Graph
 - Eigene Force-Simulation auf Canvas (~200 Zeilen) statt d3 → keine Abhängigkeit, ausreichend für lokale Graphen.
+
+## R6 Installierbare App (V1.3, 2026-12-21)
+- Edge installiert nur Websites über http(s) als App, nicht `file://`-Seiten → Hosting nötig. Anforderungen: Web-App-Manifest mit Name, Icons 192/512, `start_url`, `display`; Service Worker für Offline-Nutzung. Quelle: [Microsoft Learn – PWA in Edge](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/), [web.dev – Install criteria](https://web.dev/articles/install-criteria).
+- **Entscheidung:** Repo öffentlich + GitHub Pages (kostenlos, Deploy per Action bei Push auf `main`). Cloudflare Pages bleibt Alternative.
+- Datenschutz bleibt gewahrt: Vault wird per File System Access API lokal gelesen; der Service Worker cacht nur App-Dateien; CSP `connect-src 'self'`. GitHub sieht beim Aufruf IP-Adresse/User-Agent (Server-Logs), aber keine Vault-Inhalte.
+- Update-Fluss: neuer Build → geänderter `sw.js` (Cache-Name mit Hash) → Browser lädt neue Version im Hintergrund → Hinweis „Jetzt aktualisieren“.

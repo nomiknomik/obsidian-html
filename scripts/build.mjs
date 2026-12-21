@@ -32,10 +32,11 @@ function katexCss() {
   const js = parts
     .join('\n;\n').replace(/<\/script/gi, '<\\/script').replace(/\/\/# sourceMappingURL=.*$/gm, '');
   const hash = crypto.createHash('sha256').update(js, 'utf8').digest('base64');
-  const connect = updateUrl ? new URL(updateUrl).origin : "'none'";
+  const connect = "'self'" + (updateUrl ? ' ' + new URL(updateUrl).origin : '');
   const csp = [
     "default-src 'none'", `script-src 'sha256-${hash}'`, "style-src 'unsafe-inline'",
-    'img-src blob: data:', 'media-src blob:', 'frame-src blob:', 'object-src blob:', 'font-src data:',
+    "img-src 'self' blob: data:", 'media-src blob:', 'frame-src blob:', 'object-src blob:', 'font-src data:',
+    "worker-src 'self'", "manifest-src 'self'",
     `connect-src ${connect}`, "form-action 'none'", "base-uri 'none'"
   ].join('; ');
   const html = r('src/index.html')
@@ -44,6 +45,10 @@ function katexCss() {
     .replace('{{JS}}', () => js);
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist', out), html);
+  // PWA-Dateien für die Online-Version (GitHub Pages): index.html, Manifest, Icons, Service Worker
+  fs.writeFileSync(path.join(root, 'dist/index.html'), html);
+  for (const f of ['manifest.webmanifest', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(path.join(root, 'src/pwa', f), path.join(root, 'dist', f));
+  fs.writeFileSync(path.join(root, 'dist/sw.js'), r('src/pwa/sw.js').replace('__VERSION__', pkg.version + '-' + crypto.createHash('sha256').update(html).digest('hex').slice(0, 8)));
   const sha256 = crypto.createHash('sha256').update(html).digest('hex');
   fs.writeFileSync(path.join(root, 'dist/version.json'), JSON.stringify({ version: pkg.version, date, sha256, download: downloadUrl || out }, null, 2));
   console.log(`dist/${out}  v${pkg.version}  ${(html.length / 1024).toFixed(0)} kB  sha256 ${sha256.slice(0, 16)}…`);

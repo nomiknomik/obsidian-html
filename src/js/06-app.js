@@ -480,18 +480,50 @@
     $('#about').hidden = false;
   }
   const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
-  $('#btn-update').onclick = async () => {
+  /* ---------- Updates & installierbare App (PWA) ---------- */
+  const isWeb = location.protocol === 'https:' || location.hostname === 'localhost';
+  function showBanner(text, label, action) {
+    $('#update-text').textContent = text;
+    const b = $('#update-action'); b.textContent = label; b.onclick = action;
+    $('#update-banner').hidden = false;
+  }
+  $('#update-close').onclick = () => { $('#update-banner').hidden = true; };
+
+  if (isWeb && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const offer = w => showBanner('Neue Version verfügbar.', 'Jetzt aktualisieren', () => { app.updating = true; w.postMessage('skipWaiting'); });
+      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); });
+      });
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    }).catch(e => console.warn('Service Worker:', e.message));
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.updating && !reloading) { reloading = true; location.reload(); } });
+  }
+
+  /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies) */
+  async function checkUpdate(silent) {
     const out = $('#update-result');
-    if (!OR_BUILD.updateUrl) { out.textContent = 'Keine Update-Quelle einkompiliert. Neue Versionen gibt es unter GitHub → Releases.'; return; }
-    out.textContent = 'Prüfe …';
+    if (!OR_BUILD.updateUrl) { if (!silent) out.textContent = 'Keine Update-Quelle konfiguriert.'; return; }
+    if (!silent) out.textContent = 'Prüfe …';
     try {
-      const r = await fetch(OR_BUILD.updateUrl, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-      const j = await r.json();
+      const url = isWeb ? new URL('version.json', location.href).href : OR_BUILD.updateUrl;
+      const j = await (await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
       if (cmpVer(j.version, OR_BUILD.version) > 0) {
-        out.replaceChildren(`Neue Version ${j.version} verfügbar (${j.date}). `, el('a', { href: j.download, target: '_blank', rel: 'noopener noreferrer', text: 'Herunterladen' }), el('br'), el('small', { text: 'SHA-256: ' + j.sha256 }));
-      } else out.textContent = `Du hast die aktuelle Version (${OR_BUILD.version}).`;
-    } catch (e) { out.textContent = 'Update-Prüfung fehlgeschlagen: ' + e.message; }
-  };
+        if (isWeb) {
+          const reg = await navigator.serviceWorker?.getRegistration();
+          if (reg) reg.update().catch(() => {}); else showBanner(`Version ${j.version} verfügbar.`, 'Neu laden', () => location.reload());
+        } else {
+          showBanner(`Version ${j.version} verfügbar.`, 'Online-Version öffnen', () => window.open(j.download, '_blank', 'noopener'));
+        }
+        if (!silent) out.replaceChildren(`Neue Version ${j.version} verfügbar (${j.date}). `, el('a', { href: j.download, target: '_blank', rel: 'noopener noreferrer', text: 'Öffnen' }));
+      } else if (!silent) out.textContent = `Du hast die aktuelle Version (${OR_BUILD.version}).`;
+    } catch (e) { if (!silent) out.textContent = 'Update-Prüfung fehlgeschlagen (offline?): ' + e.message; }
+  }
+  $('#btn-update').onclick = () => checkUpdate(false);
+  if (OR.store.get('autoUpdate', true) && navigator.onLine) setTimeout(() => checkUpdate(true), 1500);
 
   /* ---------- Events ---------- */
   view.addEventListener('click', e => {

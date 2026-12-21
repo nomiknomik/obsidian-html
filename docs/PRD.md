@@ -9,11 +9,11 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 | # | Ziel | Messbar durch |
 |---|------|---------------|
 | Z1 | Vault lesen wie in Obsidian | Wikilinks, Embeds, Callouts, Tags, Frontmatter werden korrekt dargestellt |
-| Z2 | Datenschutz | Kein einziger Netzwerk-Request zur Laufzeit (CSP `default-src 'none'`), keine Telemetrie, keine CDNs |
+| Z2 | Datenschutz | Kein Datenversand: CSP erlaubt nur die eigene Adresse (`version.json`), keine Telemetrie, keine CDNs |
 | Z3 | Sicherheit | Notiz-HTML wird sanitisiert (DOMPurify), externe Bilder blockiert, Script-Hash-CSP |
 | Z4 | Kluge Suche | Volltext + Operatoren + Tippfehlertoleranz + Schnellwechsler |
 | Z5 | Obsidian-ähnliche Oberfläche | Ribbon, Datei-Explorer, Lesebereich, rechte Seitenleiste, Dark/Light |
-| Z6 | Updates abrufbar | Versionsprüfung auf Knopfdruck, Release-Datei mit SHA-256 |
+| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Öffnen, PWA-Update per Service Worker |
 | Z7 | PDFs/Bilder | `![[bild.png|300]]`, `![[dok.pdf]]`, Markdown-Bilder |
 | Z8 | Lokaler Graph | Graph der aktuellen Notiz mit Tiefe 1–3, klickbar |
 
@@ -50,5 +50,6 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 ## 8. Roadmap
 - V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.
 - V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
+- V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
 - V1.x: Dataview-Grundfunktionen (Tabellen/Listen), Canvas-Anzeige, Druck/PDF-Export einer Notiz.
 - V2: Schreiben (Editor, Speichern via FS Access API `readwrite`), Konfliktschutz über mtime.
