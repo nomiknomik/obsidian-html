@@ -1,0 +1,169 @@
+/* Vault: Dateien einlesen, Metadaten parsen, Links auflösen */
+OR.SKIP_DIRS = new Set(['.obsidian', '.trash', '.git', 'node_modules', '.stfolder']);
+
+OR.parseFrontmatter = text => {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!m) return { fm: null, body: text, raw: '' };
+  const fm = {};
+  let key = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    const li = /^\s+-\s*(.*)$/.exec(line);
+    if (li && key) { if (!Array.isArray(fm[key])) fm[key] = fm[key] ? [fm[key]] : []; fm[key].push(OR.yamlScalar(li[1])); continue; }
+    const kv = /^([^:#\s][^:]*):\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    key = kv[1].trim();
+    const v = kv[2].trim();
+    if (v.startsWith('[') && v.endsWith(']')) fm[key] = v.slice(1, -1).split(',').map(s => OR.yamlScalar(s.trim())).filter(Boolean);
+    else fm[key] = v === '' ? '' : OR.yamlScalar(v);
+  }
+  return { fm, body: text.slice(m[0].length), raw: m[1] };
+};
+OR.yamlScalar = s => s.replace(/^(["'])(.*)\1$/, '$2');
+
+OR.asList = v => v == null || v === '' ? [] : (Array.isArray(v) ? v : String(v).split(/[,\s]+/)).map(String).filter(Boolean);
+
+/* Code entfernen, damit Links/Tags in Codeblöcken nicht zählen */
+OR.stripCode = s => s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/`[^`\n]*`/g, '').replace(/%%[\s\S]*?%%/g, '');
+
+OR.parseTarget = raw => {
+  raw = raw.replace(/\\\|/g, '|');
+  const pi = raw.indexOf('|');
+  const left = pi < 0 ? raw : raw.slice(0, pi);
+  const alias = pi < 0 ? '' : raw.slice(pi + 1).trim();
+  const hi = left.indexOf('#');
+  return { path: (hi < 0 ? left : left.slice(0, hi)).trim(), sub: hi < 0 ? '' : left.slice(hi + 1).trim(), alias };
+};
+
+OR.TAG_RE = /(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu;
+
+OR.Vault = class {
+  constructor(name) {
+    this.name = name;
+    this.files = new Map();   // path -> {path, name, ext, kind, getFile}
+    this.lower = new Map();   // lowercase path -> path
+    this.byName = new Map();  // lowercase basename (mit und ohne .md) -> [paths]
+    this.notes = new Map();   // path -> note meta
+    this.backlinks = new Map(); // path -> Set(paths)
+    this.blobs = new Map();
+    this.unresolved = 0;
+  }
+
+  add(path, getFile) {
+    const name = OR.basename(path);
+    const f = { path, name, ext: OR.ext(name), kind: OR.kind(name), getFile };
+    this.files.set(path, f);
+    this.lower.set(path.toLowerCase(), path);
+    const keys = [name.toLowerCase()];
+    if (f.ext === 'md') keys.push(OR.stem(name).toLowerCase());
+    for (const k of keys) { if (!this.byName.has(k)) this.byName.set(k, []); this.byName.get(k).push(path); }
+  }
+
+  static async fromHandle(dir, progress) {
+    const v = new OR.Vault(dir.name);
+    v.handle = dir;
+    const walk = async (h, prefix) => {
+      for await (const [name, child] of h.entries()) {
+        if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
+        const p = prefix ? prefix + '/' + name : name;
+        if (child.kind === 'directory') await walk(child, p);
+        else { v.add(p, () => child.getFile()); if (progress && v.files.size % 200 === 0) progress(`${v.files.size} Dateien gefunden …`); }
+      }
+    };
+    await walk(dir, '');
+    return v;
+  }
+
+  static fromFileList(list) {
+    const files = Array.from(list);
+    const root = (files[0]?.webkitRelativePath || '').split('/')[0] || 'Vault';
+    const v = new OR.Vault(root);
+    for (const file of files) {
+      const parts = (file.webkitRelativePath || file.name).split('/');
+      if (parts.length > 1) parts.shift();
+      if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p))) continue;
+      v.add(parts.join('/'), async () => file);
+    }
+    return v;
+  }
+
+  async load(progress) {
+    const notes = [...this.files.values()].filter(f => f.kind === 'note');
+    let done = 0;
+    const work = async f => {
+      const text = await (await f.getFile()).text();
+      this.notes.set(f.path, this.parseNote(f.path, text));
+      if (progress && ++done % 100 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
+    };
+    for (let i = 0; i < notes.length; i += 32) await Promise.all(notes.slice(i, i + 32).map(work));
+    this.buildLinks();
+  }
+
+  parseNote(path, text) {
+    const { fm, body } = OR.parseFrontmatter(text);
+    const clean = OR.stripCode(body);
+    const links = [];
+    for (const m of clean.matchAll(/(!?)\[\[([^\]\n]+?)\]\]/g)) links.push({ ...OR.parseTarget(m[2]), embed: !!m[1] });
+    for (const m of clean.matchAll(/(!?)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      let href = m[2];
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#')) continue;
+      try { href = decodeURIComponent(href); } catch { /* roh lassen */ }
+      const hi = href.indexOf('#');
+      links.push({ path: hi < 0 ? href : href.slice(0, hi), sub: hi < 0 ? '' : href.slice(hi + 1), embed: !!m[1], md: true });
+    }
+    const tags = new Set(OR.asList(fm?.tags ?? fm?.tag).map(t => t.replace(/^#/, '')));
+    for (const m of clean.matchAll(OR.TAG_RE)) tags.add(m[2]);
+    const headings = [];
+    for (const m of clean.matchAll(/^(#{1,6})[ \t]+(.+?)[ \t#]*$/gm)) headings.push({ level: m[1].length, text: m[2].trim() });
+    const aliases = OR.asList(fm?.aliases ?? fm?.alias);
+    return { path, text, body, fm, links, tags: [...tags], headings, aliases, title: OR.stem(path), out: new Set() };
+  }
+
+  buildLinks() {
+    this.backlinks.clear();
+    this.unresolved = 0;
+    for (const n of this.notes.values()) {
+      n.out = new Set();
+      for (const l of n.links) {
+        if (!l.path) continue;
+        const t = this.resolve(l.path, n.path);
+        l.resolved = t;
+        if (!t) { this.unresolved++; continue; }
+        if (t === n.path) continue;
+        n.out.add(t);
+        if (!this.backlinks.has(t)) this.backlinks.set(t, new Set());
+        this.backlinks.get(t).add(n.path);
+      }
+    }
+  }
+
+  /* Auflösung wie Obsidian: exakter Pfad, relativ, dann kürzester passender Dateiname */
+  resolve(link, from = '') {
+    if (!link) return null;
+    link = link.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '');
+    const tries = [link, link + '.md'];
+    const dir = OR.dirname(from);
+    if (dir) { const r = OR.joinPath(dir, link); tries.push(r, r + '.md'); }
+    for (const t of tries) { const p = this.lower.get(t.toLowerCase()); if (p) return p; }
+    const base = OR.basename(link).toLowerCase();
+    const cands = this.byName.get(base) || [];
+    if (!cands.length) return null;
+    if (cands.length === 1) return cands[0];
+    const ll = link.toLowerCase();
+    const suffix = cands.filter(c => { const cl = c.toLowerCase(); return cl.endsWith(ll) || cl.endsWith(ll + '.md'); });
+    const pool = suffix.length ? suffix : cands;
+    const same = pool.find(c => OR.dirname(c) === dir);
+    return same || pool.slice().sort((a, b) => a.length - b.length)[0];
+  }
+
+  async url(path) {
+    if (this.blobs.has(path)) return this.blobs.get(path);
+    const f = this.files.get(path);
+    const file = await f.getFile();
+    const type = OR.MIME[f.ext] || file.type || 'application/octet-stream';
+    const u = URL.createObjectURL(new Blob([file], { type }));
+    this.blobs.set(path, u);
+    return u;
+  }
+
+  dispose() { for (const u of this.blobs.values()) URL.revokeObjectURL(u); this.blobs.clear(); }
+};

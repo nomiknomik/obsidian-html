@@ -1,0 +1,28 @@
+{
+  "name": "obsidian-reader",
+  "version": "1.0.0",
+  "description": "Offline-Obsidian-Reader als einzelne HTML-Datei für Edge",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node test/smoke.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nomiknomik/obsidian-html.git"
+  },
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/nomiknomik/obsidian-html/issues"
+  },
+  "homepage": "https://github.com/nomiknomik/obsidian-html#readme",
+  "devDependencies": {
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.2"
+  },
+  "private": true,
+  "type": "module",
+  "config": {
+    "updateUrl": "",
+    "downloadUrl": ""
+  }
+}
