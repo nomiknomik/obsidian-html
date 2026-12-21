@@ -129,15 +129,13 @@ await page.waitForTimeout(300);
 const titles = await page.locator('.sr-title').allTextContents();
 check('Suchtreffer nach Name sortiert', titles.join('|') === [...titles].sort((a, b) => a.localeCompare(b, 'de')).join('|') && titles.length >= 3);
 
-// Formeln + Mermaid
+// Formeln
 await page.keyboard.press('Control+o');
 await page.fill('#switcher-input', 'formeln');
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Formeln');
 check('KaTeX inline + Block', await page.locator('.note-body .katex').count() === 2 && await page.locator('.note-body .katex-display').count() === 1);
 check('Dollar-Preise bleiben Text', (await page.locator('.note-body').textContent()).includes('5$ bis 10$'));
-await page.waitForSelector('.note-body .mermaid svg', { timeout: 10000 }).catch(() => {});
-check('Mermaid-Diagramm als SVG', await page.locator('.note-body .mermaid svg').count() === 1);
 await page.screenshot({ path: path.join(out, 'formeln.png') });
 
 // Lesezeichen

@@ -19,7 +19,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 
 ## 3. Nicht-Ziele (V1)
 - Schreiben/Bearbeiten (geplant V2, Architektur vorbereitet: Directory-Handle mit `mode: 'readwrite'`)
-- Plugins, Dataview, Canvas, Mermaid, MathJax, Excalidraw
+- Plugins, Dataview, Canvas, Mermaid (bewusst gestrichen), Excalidraw
 - Sync, Cloud-Speicher, Mehrbenutzer
 
 ## 4. Nutzer & Umgebung
@@ -49,6 +49,6 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 
 ## 8. Roadmap
 - V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.
-- V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX), Mermaid; Lite-Build ohne Mermaid (~0,8 MB statt 3,4 MB).
+- V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
 - V1.x: Dataview-Grundfunktionen (Tabellen/Listen), Canvas-Anzeige, Druck/PDF-Export einer Notiz.
 - V2: Schreiben (Editor, Speichern via FS Access API `readwrite`), Konfliktschutz über mtime.

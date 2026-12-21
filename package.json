@@ -1,6 +1,6 @@
 {
   "name": "obsidian-reader",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Offline-Obsidian-Reader als einzelne HTML-Datei für Edge",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -19,8 +19,7 @@
     "dompurify": "^3.5.2",
     "katex": "^0.19.1",
     "marked": "^18.4.2",
-    "marked-footnote": "^1.4.0",
-    "mermaid": "^13.0.0"
+    "marked-footnote": "^1.4.0"
   },
   "private": true,
   "type": "module",

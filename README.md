@@ -11,12 +11,8 @@ Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** – läuft pe
 
 **Suche:** `wort1 wort2`, `"phrase"`, `-ausschluss`, `tag:#x` / `#x`, `path:ordner`, `file:name` – Umlaute egal, Tippfehler werden toleriert.
 
-## Varianten
-- `obsidian-reader.html` (~3,4 MB): alles inkl. Mermaid-Diagrammen
-- `obsidian-reader-lite.html` (~0,8 MB): ohne Mermaid, startet schneller
-
 ## Funktionen
-Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Mermaid, Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
+Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
 
 ## Datenschutz & Sicherheit
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash, `connect-src 'none'` (außer optionaler Update-URL).

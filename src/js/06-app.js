@@ -267,16 +267,6 @@
       try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains('math-block'), throwOnError: false, trust: false, strict: 'ignore' }); }
       catch (err) { m.textContent = m.dataset.tex; m.classList.add('math-error'); }
     }
-    // Mermaid-Diagramme
-    const mm = $$('pre > code.language-mermaid', root);
-    if (mm.length && window.mermaid) {
-      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default' });
-      for (const code of mm) {
-        const box = el('div', { class: 'mermaid' });
-        try { const { svg } = await window.mermaid.render('mmd' + (++app.mmd || (app.mmd = 1)), code.textContent); box.innerHTML = svg; code.parentElement.replaceWith(box); }
-        catch (err) { code.parentElement.before(el('div', { class: 'math-error', text: 'Mermaid-Fehler: ' + (err.message || err).toString().split('\n')[0] })); }
-      }
-    }
   }
 
   async function embed(ph, from, depth) {

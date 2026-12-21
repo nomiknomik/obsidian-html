@@ -23,7 +23,6 @@ jobs:
         with:
           files: |
             dist/obsidian-reader.html
-            dist/obsidian-reader-lite.html
             dist/version.json
       - name: Cloudflare Pages (optional, nur wenn Secrets gesetzt)
         if: env.CF_TOKEN != ''

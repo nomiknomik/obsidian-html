@@ -17,7 +17,6 @@ const parts = [
   r('node_modules/marked/lib/marked.umd.js'),
   r('node_modules/marked-footnote/dist/index.umd.js'),
   r('node_modules/katex/dist/katex.min.js'),
-  '/*MERMAID*/',
   ...fs.readdirSync(path.join(root, 'src/js')).sort().map(f => r('src/js/' + f))
 ];
 // KaTeX-CSS mit eingebetteten woff2-Schriften (keine externen Dateien)
@@ -28,9 +27,9 @@ function katexCss() {
       `url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'node_modules/katex/dist/fonts', f)).toString('base64')})`);
 }
 
-for (const lite of [false, true]) {
-  const out = lite ? 'obsidian-reader-lite.html' : 'obsidian-reader.html';
-  const js = parts.map(p => p === '/*MERMAID*/' ? (lite ? '' : r('node_modules/mermaid/dist/mermaid.min.js')) : p)
+{
+  const out = 'obsidian-reader.html';
+  const js = parts
     .join('\n;\n').replace(/<\/script/gi, '<\\/script').replace(/\/\/# sourceMappingURL=.*$/gm, '');
   const hash = crypto.createHash('sha256').update(js, 'utf8').digest('base64');
   const connect = updateUrl ? new URL(updateUrl).origin : "'none'";
@@ -46,6 +45,6 @@ for (const lite of [false, true]) {
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist', out), html);
   const sha256 = crypto.createHash('sha256').update(html).digest('hex');
-  if (!lite) fs.writeFileSync(path.join(root, 'dist/version.json'), JSON.stringify({ version: pkg.version, date, sha256, download: downloadUrl || out }, null, 2));
+  fs.writeFileSync(path.join(root, 'dist/version.json'), JSON.stringify({ version: pkg.version, date, sha256, download: downloadUrl || out }, null, 2));
   console.log(`dist/${out}  v${pkg.version}  ${(html.length / 1024).toFixed(0)} kB  sha256 ${sha256.slice(0, 16)}…`);
 }
