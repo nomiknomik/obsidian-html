@@ -40,7 +40,8 @@ check('Kein Tag aus Code', !(await page.locator('.note-body pre').textContent())
 check('Highlight', await page.locator('.note-body mark').count() === 1);
 check('Kommentar unsichtbar', !(await page.locator('.note-body').textContent()).includes('Kommentar ist'));
 check('Callouts (2, einer eingeklappt)', await page.locator('.callout').count() === 2 && await page.locator('.callout.folded').count() === 1);
-check('Bilder als blob geladen (2)', await page.locator('.note-body img[src^="blob:"]').count() === 2);
+await page.waitForFunction(() => [...document.querySelectorAll('.note-body img')].every(i => i.complete));
+check('Bilder geladen und dekodiert (2)', await page.locator('.note-body img[src^="blob:"]').evaluateAll(a => a.filter(i => i.naturalWidth > 0).length) === 2);
 check('Externes Bild blockiert', await page.locator('.blocked-image').count() === 1);
 check('PDF eingebettet', await page.locator('iframe.pdf-embed[src^="blob:"]').count() === 1);
 check('Transklusion nur Abschnitt Ziele', (await page.locator('.note-embed').textContent()).includes('Datenschutz') && !(await page.locator('.note-embed').textContent()).includes('Nicht Teil'));
@@ -110,8 +111,8 @@ check('Globaler Graph', true);
 
 // Bild-/PDF-Datei direkt öffnen
 await page.locator('#ribbon [data-act=files]').click();
-await page.locator('.tree-folder[data-folder="Anhänge"] > .tree-item').click();
-await page.locator('.tree-item[data-path="Anhänge/diagramm.png"]').click();
+await page.locator('.tree-folder[data-folder="Anhaenge"] > .tree-item').click();
+await page.locator('.tree-item[data-path="Anhaenge/diagramm.png"]').click();
 await page.waitForSelector('.viewer img[src^="blob:"]');
 check('Bild im Viewer', true);
 
