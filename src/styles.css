@@ -10,7 +10,7 @@
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;color:var(--text-muted);border-radius:var(--r-m);transition:background var(--dur),color var(--dur)}
 .icon-btn:hover{color:var(--text)}
 [data-theme=dark]{--bg:#1e1e1e;--bg2:#262626;--bg3:#303030;--border:#363636;--text:#dcddde;--text-muted:#999;--text-faint:#666;--accent:#8a7cf5;--accent-2:#a99bff;--link:#a99bff;--unres:#8a7cf580;--mark:#c9a20055;--code-bg:#2a2a2a;--graph-line:#4a4a4a;--graph-node:#9a9a9a;--graph-hl:#a99bff;--graph-missing:#555;--hover:#ffffff10;--sel:#8a7cf530}
-[data-theme=light]{--bg:#fff;--bg2:#f6f6f6;--bg3:#ececec;--border:#e0e0e0;--text:#222;--text-muted:#666;--text-faint:#999;--accent:#705dcf;--accent-2:#5b48c0;--link:#5b48c0;--unres:#705dcf80;--mark:#ffe56a99;--code-bg:#f3f3f3;--graph-line:#ccc;--graph-node:#888;--graph-hl:#705dcf;--graph-missing:#ccc;--hover:#0000000a;--sel:#705dcf22}
+[data-theme=light]{--bg:#fff;--bg2:#f6f6f6;--bg3:#ececec;--border:#e0e0e0;--text:#222;--text-muted:#5f5f5f;--text-faint:#8c8c8c;--accent:#705dcf;--accent-2:#5b48c0;--link:#5b48c0;--unres:#705dcf80;--mark:#ffe56a99;--code-bg:#f3f3f3;--graph-line:#ccc;--graph-node:#888;--graph-hl:#705dcf;--graph-missing:#ccc;--hover:#0000000a;--sel:#705dcf22}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:4px}
@@ -122,6 +122,8 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .callout{border-radius:6px;padding:10px 14px;margin:1em 0;background:color-mix(in srgb,var(--c) 12%,transparent);border-left:4px solid var(--c);color:var(--text)}
 .callout-title{font-weight:600;color:var(--c);display:flex;gap:var(--sp-2);align-items:center}
 .callout-title .ico{width:18px;height:18px}
+[data-theme=light] .callout-title{color:color-mix(in srgb,var(--c) 78%,#000)}
+[data-theme=light] .callout{background:color-mix(in srgb,var(--c) 9%,#fff)}
 .callout .fold{margin-left:auto;transition:transform var(--dur)}
 .callout.folded .fold{transform:rotate(-90deg)}
 .callout.foldable .callout-title{cursor:pointer}

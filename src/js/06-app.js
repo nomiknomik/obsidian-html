@@ -625,7 +625,7 @@
     graph: showGraph,
     open: openPicker,
     reload,
-    theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; OR.store.set('theme', t); lg?.draw(); },
+    theme: () => { const order = ['dark', 'light', 'auto']; setTheme(order[(order.indexOf(OR.store.get('theme', 'dark')) + 1) % 3]); },
     about: openAbout
   };
   $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
@@ -660,7 +660,16 @@
     if (item?.getAsFileSystemHandle) { const h = await item.getAsFileSystemHandle(); if (h?.kind === 'directory') loadHandle(h); }
   });
 
-  document.documentElement.dataset.theme = OR.store.get('theme', 'dark');
+  /* Theme: dunkel → hell → automatisch (folgt Windows-Einstellung) */
+  const mq = window.matchMedia('(prefers-color-scheme: light)');
+  function setTheme(mode) {
+    OR.store.set('theme', mode);
+    document.documentElement.dataset.theme = mode === 'auto' ? (mq.matches ? 'light' : 'dark') : mode;
+    $('#ribbon [data-act=theme]').title = 'Darstellung: ' + { dark: 'Dunkel', light: 'Hell', auto: 'Automatisch (wie System)' }[mode] + ' – klicken zum Wechseln';
+    lg?.draw();
+  }
+  mq.addEventListener('change', () => { if (OR.store.get('theme', 'dark') === 'auto') setTheme('auto'); });
+  setTheme(OR.store.get('theme', 'dark'));
   if (!window.showDirectoryPicker) $('#btn-open').textContent = 'Vault-Ordner auswählen';
   showRecent();
 })();

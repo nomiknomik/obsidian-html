@@ -12,6 +12,8 @@ Ziel: ruhige, Obsidian-nahe Oberfläche. Ein Icon-Set, wenige feste Tokens, kein
 | Bewegung | `--dur` 120 ms | Hover, Aufklappen (Chevron-Drehung) |
 | Farben | `--bg` `--bg2` `--bg3` `--border` `--text` `--text-muted` `--text-faint` `--accent` `--accent-2` `--link` … | je Theme (`[data-theme=dark|light]`) definiert |
 
+Themes: Dunkel, Hell, Automatisch (folgt Windows). Im hellen Theme werden Callout-Titel abgedunkelt (`color-mix` mit Schwarz), damit sie lesbar bleiben.
+
 Farbregeln: Icons erben die Textfarbe (`currentColor`). Ruhezustand `--text-muted` bzw. `--text-faint`, Hover `--text`, aktiv/Fokus `--accent-2`. Callouts färben Icon + Titel mit ihrer Callout-Farbe `--c`.
 
 ## 2. Icon-Set (`src/js/01b-icons.js`)
