@@ -81,11 +81,12 @@
         <button id="btn-open" class="primary">Vault-Ordner öffnen</button>
         <button id="btn-recent" class="secondary" hidden></button>
         <label class="secondary file-btn" for="dir-input">Alternativ: Ordner einlesen (Kompatibilitätsmodus)</label>
+        <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen auf diesem Gerät zwischenspeichern, beim nächsten Öffnen nur Geändertes lesen</span></label>
         <p id="load-status" class="muted"></p>
         <ul class="privacy">
           <li><i data-icon="lock"></i>Nur-Lesen-Zugriff, keine Änderungen am Vault</li>
           <li><i data-icon="shield"></i>Kein Datenversand, keine Telemetrie, keine externen Bilder</li>
-          <li><i data-icon="eye-off"></i>Inhalte werden nicht im Browser gespeichert</li>
+          <li><i data-icon="eye-off"></i><span id="privacy-store">Inhalte werden nicht im Browser gespeichert</span></li>
         </ul>
       </div>
     </div>
@@ -101,7 +102,7 @@
     <section class="rp"><h3><span><i data-icon="link"></i>Ausgehende Links</span> <span id="ol-count" class="count"></span></h3><div id="outlinks"></div></section>
   </aside>
 
-  <footer id="status"><span id="st-left"></span><span id="st-right"><i data-icon="lock"></i>Lokal · Nur-Lesen</span></footer>
+  <footer id="status"><span id="st-left"></span><span id="st-right"><button id="st-version" title="Installierte Version (Über &amp; Updates)"></button><i data-icon="lock"></i>Lokal · Nur-Lesen</span></footer>
 </div>
 
 <div id="switcher" class="modal" hidden>
@@ -117,6 +118,8 @@
     <h2>Obsidian Reader <span id="about-version"></span></h2>
     <p class="muted" id="about-build"></p>
     <p>Offline-Leser für Obsidian-Vaults. Alle Daten bleiben lokal. Die App darf technisch (Content-Security-Policy) nur mit ihrer eigenen Webadresse sprechen. Beim Öffnen wird lediglich die Versionsdatei (version.json) abgefragt – Vault-Inhalte werden nie übertragen.</p>
+    <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen auf diesem Gerät zwischenspeichern, beim nächsten Öffnen nur Geändertes lesen</span></label>
+    <p class="muted">Ausschalten löscht den Zwischenspeicher sofort.</p>
     <button id="btn-update" class="primary">Nach Updates suchen</button>
     <div id="update-result" class="muted"></div>
     <h3>Tastenkürzel</h3>

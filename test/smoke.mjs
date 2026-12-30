@@ -175,6 +175,38 @@ check('Tab schließen', await tabCount() === before);
 const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('or.tabs.')).length);
 check('Tabs werden gespeichert', stored === 1);
 
+// Version + Schnellstart-Zwischenspeicher
+const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version;
+check('Versionsanzeige in der Statusleiste', (await t('#st-version')) === 'v' + version);
+const cacheKeys = () => page.evaluate(() => new Promise(res => { const o = indexedDB.open('obsidian-reader', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => { o.result.close(); res(r.result.filter(k => k.startsWith('cache.'))); }; }; }));
+check('Ohne Schnellstart nichts gespeichert', (await cacheKeys()).length === 0);
+const vault = path.join(fs.mkdtempSync(path.join(out, 'vault-')), 'CacheVault'); // test/out ist nicht eingecheckt
+fs.cpSync(sv, vault, { recursive: true, preserveTimestamps: true });
+const openVault = async () => {
+  await page.setInputFiles('#dir-input', vault);
+  await page.waitForFunction(() => /eingelesen in/.test(document.querySelector('#st-left').textContent) && document.querySelector('#vault-name').textContent === 'CacheVault');
+  return Number(/\((\d+) unverändert/.exec(await t('#st-left'))?.[1] || 0);
+};
+const restart = async () => { await page.reload(); await page.waitForSelector('#welcome .cache-opt'); };
+await restart();
+await page.locator('#welcome .cache-opt input').check();
+check('Erstes Öffnen liest alles', (await openVault()) === 0);
+const total = Number(/^(\d+) Notizen/.exec(await t('#st-left'))[1]);
+await page.waitForTimeout(300);
+check('Schnellstart speichert Vault', (await cacheKeys()).join() === 'cache.CacheVault');
+fs.appendFileSync(path.join(vault, 'Formeln.md'), '\nNEUERINHALT\n');
+await restart();
+check('Nach Neustart nur Geändertes gelesen', (await openVault()) === total - 1);
+await page.keyboard.press('Control+Shift+F');
+await page.fill('#search-input', 'NEUERINHALT');
+await page.waitForSelector('.sr');
+check('Geänderter Inhalt ist aktuell', (await t('.sr-title')) === 'Formeln');
+await page.locator('#st-version').click();
+await page.locator('#about .cache-opt input').uncheck();
+await page.waitForTimeout(300);
+check('Ausschalten leert den Zwischenspeicher', (await cacheKeys()).length === 0);
+await page.locator('#about [data-close]').click();
+
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
 const real = problems.filter(p => !/Content Security Policy|ERR_BLOCKED/.test(p));
 check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.length - real.length} von CSP geblockt)`, real.length === 0);

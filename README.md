@@ -21,7 +21,7 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 ## Datenschutz & Sicherheit
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash, `connect-src 'self'` + Update-Host (nur `version.json`).
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
-- Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (gespeichert werden nur Theme, letzte Notiz, Ordner-Handle).
+- Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (gespeichert werden nur Theme, letzte Notiz, Ordner-Handle) – außer du schaltest **Schnellstart** ein: dann liegen die Notiztexte unverschlüsselt in IndexedDB auf diesem Gerät, und nur geänderte Dateien (Datum/Größe) werden neu gelesen. Ausschalten löscht den Zwischenspeicher. „Neu einlesen“ liest immer nur Geändertes.
 
 ## Updates
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).

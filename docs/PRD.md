@@ -38,7 +38,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 ## 6. Nicht-funktionale Anforderungen
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
-- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Theme/letzte Notiz).
+- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Theme/letzte Notiz). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
 
 ## 7. Akzeptanzkriterien V1
 1. Ein Obsidian-Vault kann in Edge geöffnet und jede Notiz gelesen werden. ✅
