@@ -13,7 +13,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 | Z3 | Sicherheit | Notiz-HTML wird sanitisiert (DOMPurify), externe Bilder blockiert, Script-Hash-CSP |
 | Z4 | Kluge Suche | Volltext + Operatoren + Tippfehlertoleranz + Schnellwechsler |
 | Z5 | Obsidian-ähnliche Oberfläche | Ribbon, Datei-Explorer, Lesebereich, rechte Seitenleiste, Dark/Light |
-| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Öffnen, PWA-Update per Service Worker |
+| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Start (höchstens einmal am Tag), PWA-Update per Service Worker |
 | Z7 | PDFs/Bilder | `![[bild.png|300]]`, `![[dok.pdf]]`, Markdown-Bilder |
 | Z8 | Lokaler Graph | Graph der aktuellen Notiz mit Tiefe 1–3, klickbar |
 
@@ -32,7 +32,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 **F3 Navigation** – Dateibaum, Vor/Zurück (Browser-Historie, Alt+←/→), Gliederung, Rückverweise, ausgehende Links, nicht aufgelöste Links markiert.
 **F4 Suche** – Begriffe (UND), `"Phrase"`, `-ausschluss`, `tag:#x`, `path:ordner`, `file:name`; Umlaut-/Akzent-tolerant; Präfix- und Tippfehlertoleranz (Levenshtein); Ranking Titel > Alias > Tag > Überschrift > Text; Snippets mit Treffermarkierung; Schnellwechsler Strg+O/Strg+K (Fuzzy auf Titel/Alias/Pfad).
 **F5 Graph** – lokaler Graph (Tiefe 1–3) in der rechten Seitenleiste, globaler Graph als Ansicht; Zoom, Pan, Drag, Klick öffnet Notiz.
-**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung nur auf Klick gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz. Klick auf die Versionsnummer bzw. „Nach Updates suchen“: Web-App installiert die neue Version und startet neu, HTML-Datei verlinkt sie.
+**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung beim Start höchstens einmal pro Kalendertag (nur erfolgreiche Suchen zählen) und auf Klick, gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz. Klick auf die Versionsnummer bzw. „Nach Updates suchen“: Web-App installiert die neue Version und startet neu, HTML-Datei verlinkt sie.
 **F7 Darstellung** – Dark/Light, Seitenleisten ein-/ausblenden, lesbare Zeilenbreite.
 
 ## 6. Nicht-funktionale Anforderungen

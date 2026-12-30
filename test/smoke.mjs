@@ -281,11 +281,14 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   execFileSync('node', [path.join(bRoot, 'scripts/build.mjs')]);
 
   const types = { html: 'text/html', js: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png' };
-  let dist, delay, broken; // was der Server gerade ausliefert
-  const serveA = () => { dist = path.join(root, 'dist'); delay = 0; broken = null; };
+  let dist, delay, broken, hung; // was der Server gerade ausliefert
+  const serveA = () => { dist = path.join(root, 'dist'); delay = 0; broken = null; hung = null; };
+  const asked = {}; // Anfragen je Datei
   const srv = http.createServer((req, res) => {
     const name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
     const f = path.join(dist, name);
+    asked[name] = (asked[name] || 0) + 1;
+    if (name === hung) return; // Antwort bleibt aus
     if (name === broken) { res.writeHead(500); return res.end(); }
     if (!f.startsWith(dist) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     setTimeout(() => { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }, name === '/version.json' ? delay : 0);
@@ -353,8 +356,69 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   await p.locator('#st-version').click();
   check('Klick nach Hintergrund-Update startet neu', await shows(p, next));
   await ctx.close();
+
+  // Suche beim Start: höchstens einmal pro Kalendertag
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.clock.install(); // Zeitgeber der Seite vorspulbar
+    const checks = () => asked['/version.json'] || 0;
+    const later = async ms => { await p.clock.fastForward(ms); await p.waitForTimeout(400); };
+    const start = async () => { const n = checks(); await (p.url() === url ? p.reload() : p.goto(url)); await p.evaluate(() => navigator.serviceWorker.ready); await later(5000); return checks() - n; };
+    const banner = () => p.locator('#update-banner').isVisible();
+    const yesterday = () => p.evaluate(() => localStorage.setItem('or.lastUpdateCheck', String(Date.now() - 24 * 60 * 60 * 1000)));
+    broken = '/version.json';
+    check('Erster Start des Tages sucht', await start() === 1);
+    check('Fehlgeschlagene Suche beim Start bleibt still', !(await banner()));
+    broken = null;
+    check('Fehlgeschlagene Suche zählt nicht als heute gesucht', await start() === 1);
+    check('Ohne neue Version keine Meldung', !(await banner()));
+    check('Zweiter Start am selben Tag sucht nicht', await start() === 0);
+    const sw = asked['/sw.js'];
+    await later(3 * 60 * 60 * 1000);
+    check('Keine stündliche Suche', asked['/sw.js'] === sw);
+    let n = checks();
+    await p.locator('#st-version').click();
+    check('Klick sucht auch nach der Tagessuche', await says(p, 'aktuelle Version') && checks() === n + 1);
+    await yesterday();
+    check('Am Folgetag sucht der Start wieder', await start() === 1);
+    await yesterday();
+    await p.reload(); await p.evaluate(() => navigator.serviceWorker.ready);
+    await openIn(p);
+    dist = path.join(bRoot, 'dist');
+    await later(5000);
+    check('Fund beim Start: Hinweis statt Zwangsneustart', await says(p, 'Update installiert') && await shows(p, version));
+    await ctx.close();
+  }
+
+  // Hängender Download: Zeitlimit statt endlosem „wird installiert …“
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.clock.install();
+    await p.goto(url);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload();
+    hung = '/version.json';
+    await p.locator('#st-version').click();
+    await says(p, 'Suche nach Updates');
+    await p.clock.fastForward(60 * 1000);
+    check('Hängende Suche bricht mit Meldung ab', await says(p, 'fehlgeschlagen.*Zeitüberschreitung'));
+    hung = '/icon-192.png'; dist = path.join(bRoot, 'dist');
+    await p.locator('#st-version').click();
+    await says(p, 'wird installiert');
+    await p.waitForTimeout(500);
+    await p.clock.fastForward(5 * 60 * 1000);
+    check('Hängender Download bricht mit Meldung ab, alte Version läuft', await says(p, 'Installation.*Zeitüberschreitung') && await shows(p, version));
+    await ctx.close();
+  }
   check('Keine Fehler beim Update: ' + (errs.join(' | ') || 'keine'), errs.length === 0);
-  srv.close();
+  srv.closeAllConnections(); srv.close();
 }
 
 // HTML-Datei: nur Suche und Link zur neuen Version

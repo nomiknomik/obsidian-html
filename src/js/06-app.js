@@ -531,7 +531,6 @@
     let controlled = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.waiting?.postMessage('skipWaiting');
-      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
     }).catch(e => console.warn('Service Worker:', e.message));
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (restartWanted) { location.reload(); return; }
@@ -542,13 +541,20 @@
     });
   }
 
+  /* Bricht ab, wenn das Netz nicht antwortet; sonst bliebe „Suche …“ bzw. „wird installiert …“ für immer stehen */
+  function withTimeout(promise, ms) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Zeitüberschreitung')), ms); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  }
+
   /* Web-App: neue Version holen und neu starten (der Klick auf die Version ist die Zustimmung) */
   async function installUpdate() {
     if (swReplaced) return location.reload();
     const reg = await navigator.serviceWorker?.getRegistration();
     if (!reg) return location.reload(); // ohne Service Worker kommt die neue Version direkt aus dem Netz
     restartWanted = true; // Neustart übernimmt 'controllerchange'
-    try {
+    const activate = async () => {
       await reg.update();
       const worker = reg.installing || reg.waiting;
       if (!worker) throw new Error('die neuen Dateien sind noch nicht abrufbar, bitte später erneut versuchen');
@@ -561,7 +567,10 @@
         worker.addEventListener('statechange', check);
         check();
       });
-    } catch (e) { restartWanted = false; throw e; }
+    };
+    // Großzügig bemessen: die App ist einige MB groß, auch langsame Leitungen sollen durchkommen
+    try { await withTimeout(activate(), 3 * 60 * 1000); }
+    catch (e) { restartWanted = false; throw e; }
   }
 
   /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies).
@@ -580,10 +589,14 @@
     try {
       tell('Suche nach Updates …');
       const url = isWeb ? new URL('version.json', location.href).href : OR_BUILD.updateUrl;
-      const res = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const j = await res.json();
-      if (cmpVer(j.version, OR_BUILD.version) <= 0) return tell(`Du hast die aktuelle Version (${OR_BUILD.version}).`);
+      const j = await withTimeout((async () => {
+        const res = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })(), 30 * 1000);
+      const newer = cmpVer(j.version, OR_BUILD.version) > 0;
+      OR.store.set('lastUpdateCheck', Date.now()); // nur eine erfolgreiche Suche zählt
+      if (!newer) return tell(`Du hast die aktuelle Version (${OR_BUILD.version}).`);
       found = j.version;
       if (!isWeb) {
         // Eine lokale Datei kann sich nicht selbst ersetzen → Link zur neuen HTML-Datei
@@ -606,7 +619,9 @@
     } finally { if (!silent) checking = false; }
   }
   $('#btn-update').onclick = () => checkUpdate(false);
-  if (OR.store.get('autoUpdate', true) && navigator.onLine) setTimeout(() => checkUpdate(true), 1500);
+  // Beim Start höchstens eine eigene Suche pro Kalendertag (Ortszeit); der Klick sucht immer
+  const checkedToday = () => new Date(OR.store.get('lastUpdateCheck', 0)).toDateString() === new Date().toDateString();
+  if (OR.store.get('autoUpdate', true) && navigator.onLine && !checkedToday()) setTimeout(() => checkUpdate(true), 1500);
 
   /* ---------- Events ---------- */
   view.addEventListener('click', e => {
