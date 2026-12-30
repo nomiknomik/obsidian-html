@@ -1,6 +1,6 @@
 # Obsidian Reader
 
-Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** – läuft per Doppelklick in Microsoft Edge, ohne Installation, ohne Netzwerk.
+Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** (ca. 3,5 MB) – läuft per Doppelklick in Microsoft Edge, ohne Installation, ohne Netzwerk.
 
 ## Nutzung
 **Als App (empfohlen):** https://nomiknomik.github.io/obsidian-html/ in Edge öffnen → in der Adressleiste „App installieren“ (bzw. Menü … → Apps → Diese Website als App installieren). Danach startet der Reader wie ein Programm, funktioniert auch offline und meldet neue Versionen beim Öffnen.
@@ -16,11 +16,12 @@ Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Fi
 **Suche (wie Obsidian):** `wort1 wort2`, `a OR b`, `-ausschluss`, `"phrase"`, `(gruppen)`, `/regex/`, `file:` `path:` `content:` `tag:`/`#tag` `line:` `block:` `section:` `task:` `task-todo:` `task-done:` `match-case:` `ignore-case:`, `[eigenschaft]`, `[eigenschaft:wert]` – Umlaute egal; findet exakt nichts, werden Tippfehler toleriert.
 
 ## Funktionen
-Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
+Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Mermaid-Diagramme (hell/dunkel passend, offline), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
 
 ## Datenschutz & Sicherheit
-- Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash, `connect-src 'self'` + Update-Host (nur `version.json`).
+- Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash (kein `unsafe-eval`), `connect-src 'self'` + Update-Host (nur `version.json`).
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
+- Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
 - Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (gespeichert werden nur Theme, letzte Notiz, Ordner-Handle) – außer du schaltest **Schnellstart** ein: dann liegen die Notiztexte unverschlüsselt in IndexedDB auf diesem Gerät, und nur geänderte Dateien (Datum/Größe) werden neu gelesen. Ausschalten löscht den Zwischenspeicher. „Neu einlesen“ liest immer nur Geändertes.
 
 ## Updates

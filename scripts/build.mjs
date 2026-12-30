@@ -31,10 +31,13 @@ function katexCss() {
   const out = 'obsidian-reader.html';
   const js = parts
     .join('\n;\n').replace(/<\/script/gi, '<\\/script').replace(/\/\/# sourceMappingURL=.*$/gm, '');
-  const hash = crypto.createHash('sha256').update(js, 'utf8').digest('base64');
+  // Mermaid als eigener, zunächst inaktiver Block (Ausführung erst beim ersten Diagramm, siehe 03b-mermaid.js)
+  const mermaid = r('node_modules/mermaid/dist/mermaid.min.js').replace(/\/\/# sourceMappingURL=.*$/gm, '').replace(/\r\n?/g, '\n');
+  if (/<\/script|<!--/i.test(mermaid)) throw new Error('Mermaid lässt sich nicht unverändert in ein <script> einbetten');
+  const sri = s => `'sha256-${crypto.createHash('sha256').update(s, 'utf8').digest('base64')}'`;
   const connect = "'self'" + (updateUrl ? ' ' + new URL(updateUrl).origin : '');
   const csp = [
-    "default-src 'none'", `script-src 'sha256-${hash}'`, "style-src 'unsafe-inline'",
+    "default-src 'none'", `script-src ${sri(js)} ${sri(mermaid)}`, "style-src 'unsafe-inline'",
     "img-src 'self' blob: data:", 'media-src blob:', 'frame-src blob:', 'object-src blob:', 'font-src data:',
     "worker-src 'self'", "manifest-src 'self'",
     `connect-src ${connect}`, "form-action 'none'", "base-uri 'none'"
@@ -43,7 +46,8 @@ function katexCss() {
     .replace('{{CSP}}', csp)
     .replaceAll('{{LOGO}}', 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'src/pwa/logo-64.png')).toString('base64'))
     .replace('{{CSS}}', () => katexCss() + '\n' + r('src/styles.css'))
-    .replace('{{JS}}', () => js);
+    .replace('{{JS}}', () => js)
+    .replace('{{MERMAID}}', () => mermaid);
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist', out), html);
   // PWA-Dateien für die Online-Version (GitHub Pages): index.html, Manifest, Icons, Service Worker

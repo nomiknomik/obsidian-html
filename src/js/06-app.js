@@ -200,6 +200,7 @@
       revealInTree(path);
       if (f.kind === 'note') await renderNote(path);
       else await renderFile(f);
+      if (app.current !== path) return; // inzwischen wurde weitergeklickt
       view.scrollTop = 0;
       updateSidebar(path);
     }
@@ -296,6 +297,7 @@
       try { katex.render(m.dataset.tex, m, { displayMode: m.classList.contains('math-block'), throwOnError: false, trust: false, strict: 'ignore' }); }
       catch (err) { m.textContent = m.dataset.tex; m.classList.add('math-error'); }
     }
+    await OR.mermaid.render(root);
   }
 
   async function embed(ph, from, depth) {
@@ -355,7 +357,7 @@
 
   function highlightWords(root, words) {
     if (!root || !words.length) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
     let first = null;
     for (const t of texts) {
