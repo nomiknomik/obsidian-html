@@ -550,14 +550,23 @@
 
   /* Web-App: neue Version holen und neu starten (der Klick auf die Version ist die Zustimmung) */
   async function installUpdate() {
+    // Läuft die Seite älter als das, was der Service Worker schon ausliefert? (Übernahme vor dem Zuhören passiert)
+    const servesNewer = async () => {
+      const page = await (await fetch('index.html')).text();
+      const v = /const OR_BUILD = \{"version":"([^"]+)"/.exec(page)?.[1];
+      return !!v && cmpVer(v, OR_BUILD.version) > 0;
+    };
     if (swReplaced) return location.reload();
     const reg = await navigator.serviceWorker?.getRegistration();
     if (!reg) return location.reload(); // ohne Service Worker kommt die neue Version direkt aus dem Netz
     restartWanted = true; // Neustart übernimmt 'controllerchange'
     const activate = async () => {
       await reg.update();
-      const worker = reg.installing || reg.waiting;
-      if (!worker) throw new Error('die neuen Dateien sind noch nicht abrufbar, bitte später erneut versuchen');
+      const worker = reg.installing || reg.waiting || (reg.active?.state === 'activating' ? reg.active : null);
+      if (!worker) {
+        if (await servesNewer()) return; // schon aktiv → nur noch neu laden
+        throw new Error('die neuen Dateien sind noch nicht abrufbar, bitte später erneut versuchen');
+      }
       await new Promise((resolve, reject) => {
         const check = () => {
           if (worker.state === 'installed') worker.postMessage('skipWaiting');
@@ -571,6 +580,7 @@
     // Großzügig bemessen: die App ist einige MB groß, auch langsame Leitungen sollen durchkommen
     try { await withTimeout(activate(), 3 * 60 * 1000); }
     catch (e) { restartWanted = false; throw e; }
+    location.reload(); // 'controllerchange' kann schon vorbei sein
   }
 
   /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies).
@@ -594,17 +604,20 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })(), 30 * 1000);
+      if (typeof j?.version !== 'string') throw new Error('Versionsdatei ohne Versionsangabe');
       const newer = cmpVer(j.version, OR_BUILD.version) > 0;
       OR.store.set('lastUpdateCheck', Date.now()); // nur eine erfolgreiche Suche zählt
       if (!newer) return tell(`Du hast die aktuelle Version (${OR_BUILD.version}).`);
       found = j.version;
       if (!isWeb) {
-        // Eine lokale Datei kann sich nicht selbst ersetzen → Link zur neuen HTML-Datei
+        // Eine lokale Datei kann sich nicht selbst ersetzen → Link zur neuen HTML-Datei.
+        // 'download' wirkt nicht über fremde Adressen: der Link öffnet die neue Version, gespeichert wird von Hand.
+        const how = 'Öffnen, dann mit Strg+S als „Webseite, nur HTML“ speichern.';
         const file = new URL(j.download, OR_BUILD.updateUrl);
         if (file.pathname.endsWith('/')) file.pathname += 'obsidian-reader.html';
         const link = text => el('a', { href: file.href, target: '_blank', rel: 'noopener noreferrer', download: 'obsidian-reader.html', text });
-        if (silent) showBanner(`Version ${j.version} verfügbar.`, 'Neue Version herunterladen', () => link('').click());
-        else tell(`Neue Version ${j.version} verfügbar (${j.date}). `, link('Neue Version herunterladen'));
+        if (silent) showBanner(`Version ${j.version} verfügbar. ${how}`, 'Neue Version öffnen', () => link('').click());
+        else tell(`Neue Version ${j.version} verfügbar (${j.date}). ${how} `, link('Neue Version öffnen'));
       } else if (silent) {
         const reg = await navigator.serviceWorker?.getRegistration();
         if (reg) reg.update().catch(() => {}); else showBanner(`Version ${j.version} verfügbar.`, 'Neu laden', () => location.reload());

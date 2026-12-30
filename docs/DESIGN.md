@@ -10,7 +10,7 @@ Ziel: ruhige, Obsidian-nahe Oberfläche. Ein Icon-Set, wenige feste Tokens, kein
 | Schrift | `--fs-xs` 11 · `--fs-s` 12 · `--fs-m` 13 · `--fs-base` 14 · `--fs-read` 16 px | Kapitälchen-Überschriften der Seitenleisten `--fs-xs`, UI `--fs-m`, Lesetext `--fs-read` |
 | Icons | `--ico-s` 14 · `--ico-m` 16 · `--ico-l` 20 px, `--stroke` 1.75 | Listen/Baum `s`, Buttons `m`, Ribbon `l` |
 | Bewegung | `--dur` 120 ms | Hover, Aufklappen (Chevron-Drehung) |
-| Farben | `--bg` `--bg2` `--bg3` `--border` `--text` `--text-muted` `--text-faint` `--accent` `--accent-2` `--link` … | je Theme (`[data-theme=dark|light]`) definiert |
+| Farben | `--bg` `--bg2` `--bg3` `--border` `--text` `--text-muted` `--text-faint` `--accent` `--accent-2` `--link` `--error` … | je Theme (`[data-theme=dark|light]`) definiert |
 
 Themes: Dunkel, Hell, Automatisch (folgt Windows). Im hellen Theme werden Callout-Titel abgedunkelt (`color-mix` mit Schwarz), damit sie lesbar bleiben.
 

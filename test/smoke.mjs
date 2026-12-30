@@ -226,19 +226,21 @@ await restart();
 await page.locator('#welcome .cache-opt input').check();
 check('Erstes Öffnen liest alles', (await openVault()) === 0);
 const total = Number(/^(\d+) Notizen/.exec(await t('#st-left'))[1]);
-await page.waitForTimeout(300);
-check('Schnellstart speichert Vault', (await cacheKeys()).join() === 'cache.CacheVault');
+// IndexedDB schreibt asynchron: auf den Zielzustand warten statt fest zu schlafen
+const cacheBecomes = async want => { for (const end = Date.now() + 10000; Date.now() < end; await page.waitForTimeout(50)) if ((await cacheKeys()).join() === want) return true; return false; };
+check('Schnellstart speichert Vault', await cacheBecomes('cache.CacheVault'));
 fs.appendFileSync(path.join(vault, 'Formeln.md'), '\nNEUERINHALT\n');
 await restart();
-check('Nach Neustart nur Geändertes gelesen', (await openVault()) === total - 1);
+const reused = await openVault();
+check('Nach Neustart nur Geändertes gelesen', reused === total - 1);
+if (reused !== total - 1) console.log('  #st-left: ' + await t('#st-left'));
 await page.keyboard.press('Control+Shift+F');
 await page.fill('#search-input', 'NEUERINHALT');
 await page.waitForSelector('.sr');
 check('Geänderter Inhalt ist aktuell', (await t('.sr-title')) === 'Formeln');
 await page.locator('#ribbon [data-act=about]').click();
 await page.locator('#about .cache-opt input').uncheck();
-await page.waitForTimeout(300);
-check('Ausschalten leert den Zwischenspeicher', (await cacheKeys()).length === 0);
+check('Ausschalten leert den Zwischenspeicher', await cacheBecomes(''));
 await page.locator('#about [data-close]').click();
 
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
@@ -281,8 +283,8 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   execFileSync('node', [path.join(bRoot, 'scripts/build.mjs')]);
 
   const types = { html: 'text/html', js: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png' };
-  let dist, delay, broken, hung; // was der Server gerade ausliefert
-  const serveA = () => { dist = path.join(root, 'dist'); delay = 0; broken = null; hung = null; };
+  let dist, delay, broken, hung, body; // was der Server gerade ausliefert
+  const serveA = () => { dist = path.join(root, 'dist'); delay = 0; broken = null; hung = null; body = null; };
   const asked = {}; // Anfragen je Datei
   const srv = http.createServer((req, res) => {
     const name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
@@ -290,6 +292,7 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
     asked[name] = (asked[name] || 0) + 1;
     if (name === hung) return; // Antwort bleibt aus
     if (name === broken) { res.writeHead(500); return res.end(); }
+    if (body && name === '/version.json') { res.writeHead(200, { 'content-type': types.json }); return res.end(body); }
     if (!f.startsWith(dist) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     setTimeout(() => { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }, name === '/version.json' ? delay : 0);
   }).listen(0);
@@ -329,6 +332,10 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   await p.locator('#st-version').click();
   check('Fehlgeschlagene Installation gemeldet, alte Version läuft', await says(p, 'Installation.*fehlgeschlagen') && await shows(p, version));
   broken = null;
+  body = JSON.stringify({ date: '2027-01-01' });
+  await p.locator('#st-version').click();
+  check('Versionsdatei ohne Version: Fehler statt „offline“', await says(p, 'fehlgeschlagen.*ohne Versionsangabe'));
+  body = null;
   await openIn(p);
   await p.locator('.note-body a.internal-link[data-target="Projekte/Projekt Alpha.md"]').first().click({ modifiers: ['Control'] });
   await p.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Alpha');
@@ -356,6 +363,30 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   await p.locator('#st-version').click();
   check('Klick nach Hintergrund-Update startet neu', await shows(p, next));
   await ctx.close();
+
+  // Neuer Service Worker hat übernommen, bevor die Seite zuhörte → Klick lädt trotzdem neu
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => {
+      localStorage.setItem('or.autoUpdate', 'false');
+      navigator.serviceWorker?.addEventListener('controllerchange', e => e.stopImmediatePropagation()); // Ereignis „verpasst“
+    });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.goto(url);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload();
+    dist = path.join(bRoot, 'dist');
+    await p.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration(), old = reg.active;
+      await reg.update();
+      while (reg.installing || reg.waiting || reg.active === old || reg.active.state !== 'activated') await new Promise(r => setTimeout(r, 50));
+    });
+    await p.locator('#st-version').click();
+    check('Schon aktivierter Service Worker: Klick startet neu', await shows(p, next));
+    await ctx.close();
+  }
 
   // Suche beim Start: höchstens einmal pro Kalendertag
   {
@@ -433,7 +464,8 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   await p.waitForSelector('.note-title');
   await p.locator('#st-version').click();
   const link = p.locator('#update-banner a');
-  check('HTML-Datei: Download-Link zur neuen Version', await link.waitFor({ timeout: 5000 }).then(() => link.getAttribute('href'), () => null) === 'https://nomiknomik.github.io/obsidian-html/obsidian-reader.html');
+  check('HTML-Datei: Link zur neuen Version', await link.waitFor({ timeout: 5000 }).then(() => link.getAttribute('href'), () => null) === 'https://nomiknomik.github.io/obsidian-html/obsidian-reader.html');
+  check('HTML-Datei: Hinweis zum Speichern', /Speichern|speichern/.test(await p.locator('#update-text').textContent()));
   await ctx.close();
 }
 await browser.close();
