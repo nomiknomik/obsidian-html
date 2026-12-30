@@ -1,3 +1,8 @@
+## Arbeiten im Repo
+
+- Testen: `npm test` (baut und prüft); eine Suite nach dem Build: `node test/smoke.mjs update`.
+- Ein Merge nach `main` veröffentlicht sofort (GitHub Pages).
+
 ## Agent skills
 
 ### Issue tracker
