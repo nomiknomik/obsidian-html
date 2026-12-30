@@ -32,7 +32,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 **F3 Navigation** – Dateibaum, Vor/Zurück (Browser-Historie, Alt+←/→), Gliederung, Rückverweise, ausgehende Links, nicht aufgelöste Links markiert.
 **F4 Suche** – Begriffe (UND), `"Phrase"`, `-ausschluss`, `tag:#x`, `path:ordner`, `file:name`; Umlaut-/Akzent-tolerant; Präfix- und Tippfehlertoleranz (Levenshtein); Ranking Titel > Alias > Tag > Überschrift > Text; Snippets mit Treffermarkierung; Schnellwechsler Strg+O/Strg+K (Fuzzy auf Titel/Alias/Pfad).
 **F5 Graph** – lokaler Graph (Tiefe 1–3) in der rechten Seitenleiste, globaler Graph als Ansicht; Zoom, Pan, Drag, Klick öffnet Notiz.
-**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung nur auf Klick gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz.
+**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung nur auf Klick gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz. Klick auf die Versionsnummer bzw. „Nach Updates suchen“: Web-App installiert die neue Version und startet neu, HTML-Datei verlinkt sie.
 **F7 Darstellung** – Dark/Light, Seitenleisten ein-/ausblenden, lesbare Zeilenbreite.
 
 ## 6. Nicht-funktionale Anforderungen

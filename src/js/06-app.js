@@ -518,44 +518,92 @@
   /* ---------- Updates & installierbare App (PWA) ---------- */
   const isWeb = location.protocol === 'https:' || location.hostname === 'localhost';
   function showBanner(text, label, action) {
-    $('#update-text').textContent = text;
-    const b = $('#update-action'); b.textContent = label; b.onclick = action;
+    $('#update-text').replaceChildren(...[].concat(text));
+    const b = $('#update-action'); b.textContent = label || ''; b.onclick = action || null; b.hidden = !label;
     $('#update-banner').hidden = false;
   }
   $('#update-close').onclick = () => { $('#update-banner').hidden = true; };
 
+  let swReplaced = false; // neuer Service Worker hat übernommen, die Seite läuft noch mit dem alten Stand
+  let restartWanted = false; // Update per Klick: nach der Übernahme sofort neu laden
   if (isWeb && 'serviceWorker' in navigator) {
     // Updates laufen automatisch: der neue Service Worker lädt die neue Version im Hintergrund und aktiviert sich selbst.
-    const hadSW = !!navigator.serviceWorker.controller;
+    let controlled = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.waiting?.postMessage('skipWaiting');
       setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
     }).catch(e => console.warn('Service Worker:', e.message));
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadSW) return; // Erstinstallation
+      if (restartWanted) { location.reload(); return; }
+      if (!controlled) { controlled = true; return; } // Erstinstallation
+      swReplaced = true;
       if (!app.vault) { location.reload(); return; } // noch kein Vault offen → sofort neu laden
       showBanner('Update installiert – aktiv beim nächsten Start.', 'Jetzt neu starten', () => location.reload());
     });
   }
 
-  /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies) */
-  async function checkUpdate(silent) {
-    const out = $('#update-result');
-    if (!OR_BUILD.updateUrl) { if (!silent) out.textContent = 'Keine Update-Quelle konfiguriert.'; return; }
-    if (!silent) out.textContent = 'Prüfe …';
+  /* Web-App: neue Version holen und neu starten (der Klick auf die Version ist die Zustimmung) */
+  async function installUpdate() {
+    if (swReplaced) return location.reload();
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return location.reload(); // ohne Service Worker kommt die neue Version direkt aus dem Netz
+    restartWanted = true; // Neustart übernimmt 'controllerchange'
     try {
+      await reg.update();
+      const worker = reg.installing || reg.waiting;
+      if (!worker) throw new Error('die neuen Dateien sind noch nicht abrufbar, bitte später erneut versuchen');
+      await new Promise((resolve, reject) => {
+        const check = () => {
+          if (worker.state === 'installed') worker.postMessage('skipWaiting');
+          else if (worker.state === 'activated') resolve();
+          else if (worker.state === 'redundant') reject(new Error('Dateien konnten nicht geladen werden'));
+        };
+        worker.addEventListener('statechange', check);
+        check();
+      });
+    } catch (e) { restartWanted = false; throw e; }
+  }
+
+  /* Versionsprüfung: lädt nur version.json (keine Vault-Daten, keine Cookies).
+     silent = Prüfung beim Start; sonst Klick auf die Version bzw. „Nach Updates suchen“. */
+  let checking = false;
+  async function checkUpdate(silent) {
+    if (!silent && checking) return;
+    const tell = (text, ...link) => { // Rückmeldung als Hinweis und im Dialog „Über & Updates“
+      if (silent) return;
+      $('#update-result').replaceChildren(text, ...link.map(l => l.cloneNode(true)));
+      showBanner([text, ...link]);
+    };
+    if (!OR_BUILD.updateUrl) return tell('Keine Update-Quelle konfiguriert.');
+    if (!silent) checking = true;
+    let found;
+    try {
+      tell('Suche nach Updates …');
       const url = isWeb ? new URL('version.json', location.href).href : OR_BUILD.updateUrl;
-      const j = await (await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
-      if (cmpVer(j.version, OR_BUILD.version) > 0) {
-        if (isWeb) {
-          const reg = await navigator.serviceWorker?.getRegistration();
-          if (reg) reg.update().catch(() => {}); else showBanner(`Version ${j.version} verfügbar.`, 'Neu laden', () => location.reload());
-        } else {
-          showBanner(`Version ${j.version} verfügbar.`, 'Online-Version öffnen', () => window.open(j.download, '_blank', 'noopener'));
-        }
-        if (!silent) out.replaceChildren(`Neue Version ${j.version} verfügbar (${j.date}). `, el('a', { href: j.download, target: '_blank', rel: 'noopener noreferrer', text: 'Öffnen' }));
-      } else if (!silent) out.textContent = `Du hast die aktuelle Version (${OR_BUILD.version}).`;
-    } catch (e) { if (!silent) out.textContent = 'Update-Prüfung fehlgeschlagen (offline?): ' + e.message; }
+      const res = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      if (cmpVer(j.version, OR_BUILD.version) <= 0) return tell(`Du hast die aktuelle Version (${OR_BUILD.version}).`);
+      found = j.version;
+      if (!isWeb) {
+        // Eine lokale Datei kann sich nicht selbst ersetzen → Link zur neuen HTML-Datei
+        const file = new URL(j.download, OR_BUILD.updateUrl);
+        if (file.pathname.endsWith('/')) file.pathname += 'obsidian-reader.html';
+        const link = text => el('a', { href: file.href, target: '_blank', rel: 'noopener noreferrer', download: 'obsidian-reader.html', text });
+        if (silent) showBanner(`Version ${j.version} verfügbar.`, 'Neue Version herunterladen', () => link('').click());
+        else tell(`Neue Version ${j.version} verfügbar (${j.date}). `, link('Neue Version herunterladen'));
+      } else if (silent) {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (reg) reg.update().catch(() => {}); else showBanner(`Version ${j.version} verfügbar.`, 'Neu laden', () => location.reload());
+      } else {
+        tell(`Version ${j.version} wird installiert …`);
+        await installUpdate();
+      }
+    } catch (e) {
+      if (found) tell(`Installation von Version ${found} fehlgeschlagen: ${e.message}. Die aktuelle Version läuft weiter.`);
+      else if (!navigator.onLine || e instanceof TypeError) tell('Keine Verbindung (offline?). Die Update-Prüfung ist nicht möglich, die aktuelle Version läuft weiter.');
+      else tell(`Update-Prüfung fehlgeschlagen (${e.message}). Die aktuelle Version läuft weiter.`);
+    } finally { if (!silent) checking = false; }
   }
   $('#btn-update').onclick = () => checkUpdate(false);
   if (OR.store.get('autoUpdate', true) && navigator.onLine) setTimeout(() => checkUpdate(true), 1500);
@@ -656,7 +704,7 @@
   };
   $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
   $('#st-version').textContent = 'v' + OR_BUILD.version;
-  $('#st-version').onclick = openAbout;
+  $('#st-version').onclick = () => checkUpdate(false);
   $('#btn-open').onclick = openPicker;
   $('#dir-input').onchange = e => {
     const files = [...e.target.files];
