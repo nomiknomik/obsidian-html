@@ -27,6 +27,7 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).
 - Installierte App: aktualisiert sich automatisch im Hintergrund (Service Worker); ist schon ein Vault offen, wird die neue Version beim nächsten Start aktiv.
 - HTML-Datei: prüft beim Öffnen `version.json` und verlinkt die neue Version.
+- Klick auf die Versionsnummer unten rechts (oder „Nach Updates suchen“): sucht sofort. Die installierte App installiert eine neue Version und startet ohne weiteren Klick neu; offene Tabs bleiben, der Vault muss ggf. erneut geöffnet werden. Die HTML-Datei zeigt einen Link zur neuen Datei. „Über & Updates“ öffnet das Info-Symbol.
 - Archiv: Tag `vX.Y.Z` pushen → Release mit `obsidian-reader.html` + `version.json` (SHA-256).
 
 ## Entwicklung
