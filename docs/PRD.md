@@ -13,13 +13,13 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 | Z3 | Sicherheit | Notiz-HTML wird sanitisiert (DOMPurify), externe Bilder blockiert, Script-Hash-CSP |
 | Z4 | Kluge Suche | Volltext + Operatoren + Tippfehlertoleranz + Schnellwechsler |
 | Z5 | Obsidian-ähnliche Oberfläche | Ribbon, Datei-Explorer, Lesebereich, rechte Seitenleiste, Dark/Light |
-| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Öffnen, PWA-Update per Service Worker |
+| Z6 | Updates abrufbar | Automatische Versionsprüfung beim Start (höchstens einmal am Tag), PWA-Update per Service Worker |
 | Z7 | PDFs/Bilder | `![[bild.png|300]]`, `![[dok.pdf]]`, Markdown-Bilder |
 | Z8 | Lokaler Graph | Graph der aktuellen Notiz mit Tiefe 1–3, klickbar |
 
 ## 3. Nicht-Ziele (V1)
 - Schreiben/Bearbeiten (geplant V2, Architektur vorbereitet: Directory-Handle mit `mode: 'readwrite'`)
-- Plugins, Dataview, Canvas, Mermaid (bewusst gestrichen), Excalidraw
+- Plugins, Dataview, Canvas, Excalidraw
 - Sync, Cloud-Speicher, Mehrbenutzer
 
 ## 4. Nutzer & Umgebung
@@ -28,17 +28,17 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 
 ## 5. Funktionale Anforderungen
 **F1 Vault öffnen** – Ordnerauswahl via File System Access API; Fallback `<input webkitdirectory>` (falls per Policy gesperrt); „Zuletzt geöffnet“ per gespeichertem Handle (nur Handle, keine Inhalte); Neu-Laden.
-**F2 Rendering** – CommonMark/GFM (Tabellen, Tasks, Durchstreichen), Obsidian-Syntax: `[[Link|Alias]]`, `[[Notiz#Überschrift]]`, `![[Embed]]` (Bilder, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt, max. Tiefe 3), `==Highlight==`, `%%Kommentar%%`, `#tags`, Callouts `> [!note]` inkl. einklappbar `+/-`, Frontmatter als Eigenschaften, Zeilenumbrüche wie Obsidian.
+**F2 Rendering** – CommonMark/GFM (Tabellen, Tasks, Durchstreichen), Obsidian-Syntax: `[[Link|Alias]]`, `[[Notiz#Überschrift]]`, `![[Embed]]` (Bilder, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt, max. Tiefe 3), `==Highlight==`, `%%Kommentar%%`, `#tags`, Callouts `> [!note]` inkl. einklappbar `+/-`, Frontmatter als Eigenschaften, Zeilenumbrüche wie Obsidian; ab V1.7 `mermaid`-Codeblöcke als Diagramm (offline, passend zum Theme, bei Syntaxfehlern Quelltext mit Hinweis).
 **F3 Navigation** – Dateibaum, Vor/Zurück (Browser-Historie, Alt+←/→), Gliederung, Rückverweise, ausgehende Links, nicht aufgelöste Links markiert.
 **F4 Suche** – Begriffe (UND), `"Phrase"`, `-ausschluss`, `tag:#x`, `path:ordner`, `file:name`; Umlaut-/Akzent-tolerant; Präfix- und Tippfehlertoleranz (Levenshtein); Ranking Titel > Alias > Tag > Überschrift > Text; Snippets mit Treffermarkierung; Schnellwechsler Strg+O/Strg+K (Fuzzy auf Titel/Alias/Pfad).
 **F5 Graph** – lokaler Graph (Tiefe 1–3) in der rechten Seitenleiste, globaler Graph als Ansicht; Zoom, Pan, Drag, Klick öffnet Notiz.
-**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung nur auf Klick gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz.
+**F6 Updates** – „Über & Updates“: Version, Build-Datum; Update-Prüfung beim Start höchstens einmal pro Kalendertag (nur erfolgreiche Suchen zählen) und auf Klick, gegen eine fest einkompilierte URL (`version.json`), sonst kein Netz. Klick auf die Versionsnummer bzw. „Nach Updates suchen“: Web-App installiert die neue Version und startet neu, HTML-Datei verlinkt sie (Link öffnet die Seite, speichern von Hand).
 **F7 Darstellung** – Dark/Light, Seitenleisten ein-/ausblenden, lesbare Zeilenbreite.
 
 ## 6. Nicht-funktionale Anforderungen
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
-- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Theme/letzte Notiz). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
+- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Design, Sortierung von Dateibaum und Suche, den Schnellstart-Schalter, je Vault die zuletzt geöffnete Notiz und die offenen Tabs (Pfade) sowie den Zeitpunkt der letzten erfolgreichen Update-Suche; IndexedDB merkt sich das Ordner-Handle). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
 
 ## 7. Akzeptanzkriterien V1
 1. Ein Obsidian-Vault kann in Edge geöffnet und jede Notiz gelesen werden. ✅
@@ -53,5 +53,6 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 - V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
 - V1.4 ✅: Suche mit vollständiger Obsidian-Syntax (Operatoren, OR, Klammern, Regex, Eigenschaften), automatische Hintergrund-Updates, transparentes App-Symbol, schnelleres Laden (paralleles Einlesen, Suchindex im Leerlauf; 3.000 Notizen ≈ 1,5 s), unlesbare Dateien werden übersprungen.
 - V1.5 ✅: Designsystem mit Tokens und eigenem Icon-Set (44 Icons, Inline-SVG), keine Emojis mehr in der UI – siehe docs/DESIGN.md.
+- V1.7 ✅: Mermaid-Diagramme wieder dabei (hebt die Entscheidung aus V1.2 auf); mermaid 13.0.0 ist in die HTML-Datei eingebaut und wird erst beim ersten Diagramm ausgeführt. Dateigröße ca. 3,5 MB (vorher ca. 0,85 MB).
 - V1.x: Dataview-Grundfunktionen (Tabellen/Listen), Canvas-Anzeige, Druck/PDF-Export einer Notiz.
 - V2: Schreiben (Editor, Speichern via FS Access API `readwrite`), Konfliktschutz über mtime.

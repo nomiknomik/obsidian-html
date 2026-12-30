@@ -9,8 +9,8 @@
 .ico{width:var(--ico-m);height:var(--ico-m);flex:none;fill:none;stroke:currentColor;stroke-width:var(--stroke);stroke-linecap:round;stroke-linejoin:round;vertical-align:-.15em}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;color:var(--text-muted);border-radius:var(--r-m);transition:background var(--dur),color var(--dur)}
 .icon-btn:hover{color:var(--text)}
-[data-theme=dark]{--bg:#1e1e1e;--bg2:#262626;--bg3:#303030;--border:#363636;--text:#dcddde;--text-muted:#999;--text-faint:#666;--accent:#8a7cf5;--accent-2:#a99bff;--link:#a99bff;--unres:#8a7cf580;--mark:#c9a20055;--code-bg:#2a2a2a;--graph-line:#4a4a4a;--graph-node:#9a9a9a;--graph-hl:#a99bff;--graph-missing:#555;--hover:#ffffff10;--sel:#8a7cf530}
-[data-theme=light]{--bg:#fff;--bg2:#f6f6f6;--bg3:#ececec;--border:#e0e0e0;--text:#222;--text-muted:#5f5f5f;--text-faint:#8c8c8c;--accent:#705dcf;--accent-2:#5b48c0;--link:#5b48c0;--unres:#705dcf80;--mark:#ffe56a99;--code-bg:#f3f3f3;--graph-line:#ccc;--graph-node:#888;--graph-hl:#705dcf;--graph-missing:#ccc;--hover:#0000000a;--sel:#705dcf22}
+[data-theme=dark]{--bg:#1e1e1e;--bg2:#262626;--bg3:#303030;--border:#363636;--text:#dcddde;--text-muted:#999;--text-faint:#666;--accent:#8a7cf5;--accent-2:#a99bff;--link:#a99bff;--unres:#8a7cf580;--mark:#c9a20055;--code-bg:#2a2a2a;--graph-line:#4a4a4a;--graph-node:#9a9a9a;--graph-hl:#a99bff;--graph-missing:#555;--hover:#ffffff10;--sel:#8a7cf530;--error:#e93147}
+[data-theme=light]{--bg:#fff;--bg2:#f6f6f6;--bg3:#ececec;--border:#e0e0e0;--text:#222;--text-muted:#5f5f5f;--text-faint:#8c8c8c;--accent:#705dcf;--accent-2:#5b48c0;--link:#5b48c0;--unres:#705dcf80;--mark:#ffe56a99;--code-bg:#f3f3f3;--graph-line:#ccc;--graph-node:#888;--graph-hl:#705dcf;--graph-missing:#ccc;--hover:#0000000a;--sel:#705dcf22;--error:#e93147}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:4px}
@@ -84,7 +84,11 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .bm-group.closed>.bm-items{display:none}
 .bm-items{margin-left:8px;border-left:1px solid var(--border);padding-left:2px}
 .note .math-block{overflow-x:auto;margin:1em 0;text-align:center}
-.note .math-error{color:#e93147;font-family:var(--mono);font-size:.85em}
+.note .math-error{color:var(--error);font-family:var(--mono);font-size:.85em}
+.note .mermaid-box{overflow-x:auto;margin:1em 0;line-height:1.5}
+.note .mermaid-box>svg{display:block;margin:0 auto;height:auto}
+.note .mermaid-hint{display:flex;align-items:center;gap:var(--sp-2);color:var(--error);font-size:.85em}
+.note .mermaid-hint+pre{margin-top:var(--sp-2)}
 #view-header{display:flex;align-items:center;gap:4px;padding:4px 8px;border-bottom:1px solid var(--border);height:38px}
 #view-header .icon-btn .ico{width:18px;height:18px}
 #crumbs{flex:1;text-align:center;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -193,8 +197,10 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .keys{font-size:13px;color:var(--text-muted);padding-left:18px}
 kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:0 4px;font-size:11px}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:5px}
-#update-banner{position:fixed;right:16px;bottom:36px;z-index:20;display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px #0006;font-size:13px}
+#update-banner{position:fixed;right:16px;bottom:36px;z-index:20;display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px #0006;font-size:13px;max-width:min(560px,calc(100vw - 32px))}
 #update-banner[hidden]{display:none}
-#update-banner .primary{padding:5px 10px}
+#update-banner .primary{padding:5px 10px;white-space:nowrap}
+#update-banner>.ico,#update-banner>button{flex:none}
+#update-banner a{color:var(--link)}
 #update-banner>.ico{color:var(--accent-2);width:18px;height:18px}
 @media print{#ribbon,#left,#right,#status,#view-header{display:none}#app{display:block}#view{overflow:visible}}

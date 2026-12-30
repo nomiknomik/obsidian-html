@@ -154,6 +154,40 @@ check('KaTeX inline + Block', await page.locator('.note-body .katex').count() ==
 check('Dollar-Preise bleiben Text', (await page.locator('.note-body').textContent()).includes('5$ bis 10$'));
 await page.screenshot({ path: path.join(out, 'formeln.png') });
 
+// Mermaid-Diagramme
+const openNote = async name => {
+  await page.keyboard.press('Control+o');
+  await page.fill('#switcher-input', name);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(n => document.querySelector('.note-title')?.textContent === n, name);
+};
+check('Mermaid ohne Diagramm nicht ausgeführt', await page.evaluate(() => typeof window.mermaid) === 'undefined');
+const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+check('CSP ohne unsafe-eval und Skript nur per Hash', !csp.includes('unsafe-eval') && /script-src( 'sha256-[^']+')+;/.test(csp));
+await openNote('Diagramme');
+await page.locator('.note-body .mermaid-error').waitFor();
+await page.waitForFunction(() => document.querySelectorAll('.note-body .mermaid-box > svg').length >= 12, null, { timeout: 30000 });
+check('Diagramme als SVG sichtbar (9 Typen, breit, Callout)', await page.locator('.note-body .mermaid-box > svg').count() === 12);
+check('Diagramm im Callout', await page.locator('.callout .mermaid-box > svg').isVisible());
+check('Fehlerhaftes Diagramm: Hinweis und Quelltext', (await t('.mermaid-error')).includes('Diagramm konnte nicht dargestellt werden') && (await t('.mermaid-error pre')).includes('A[ohne Ende --> B'));
+check('Rest der Notiz normal', (await page.locator('.note-body').textContent()).includes('Text nach den Diagrammen.'));
+check('Keine Reste außerhalb der Notiz', await page.evaluate(() => [...document.body.children].every(e => !/^d?mermaid/.test(e.id) || e.id === 'mermaid-src')));
+check('Kein Link/Skript aus dem Diagramm', await page.locator('.mermaid-box [href^="http"], .mermaid-box [*|href^="http"], .mermaid-box script, .mermaid-box [onerror], .mermaid-box [onclick]').count() === 0);
+const wide = await page.evaluate(() => { const v = document.querySelector('#view'); const b = [...document.querySelectorAll('.mermaid-box')][9]; return { page: v.scrollWidth <= v.clientWidth, scroll: b.scrollWidth > b.clientWidth, h: b.querySelector('svg').getBoundingClientRect().height }; });
+check('Breites Diagramm rollt, Seitenlayout bleibt', wide.page && wide.scroll);
+const nodeFill = () => page.locator('.mermaid-box .node rect').first().evaluate(e => getComputedStyle(e).fill);
+const darkFill = await nodeFill();
+await page.screenshot({ path: path.join(out, 'mermaid-dark.png') });
+await page.locator('#ribbon [data-act=theme]').click(); // hell
+await page.waitForFunction(() => document.querySelectorAll('.mermaid-box[data-drawn=light] > svg').length === 12, null, { timeout: 30000 });
+check('Designwechsel zeichnet neu', await nodeFill() !== darkFill);
+await page.screenshot({ path: path.join(out, 'mermaid-light.png') });
+await page.locator('#ribbon [data-act=theme]').click(); // automatisch
+await page.locator('#ribbon [data-act=theme]').click(); // dunkel
+await openNote('Einbettung');
+await page.locator('.note-embed .mermaid-box > svg').waitFor();
+check('Diagramm in eingebetteter Notiz', true);
+
 // Lesezeichen
 await page.locator('.pane-tabs [data-tab=bookmarks]').click();
 check('Lesezeichen aus bookmarks.json', await page.locator('#bookmarks .link-item').count() === 3 && await page.locator('#bookmarks .bm-group').count() === 1);
@@ -192,19 +226,21 @@ await restart();
 await page.locator('#welcome .cache-opt input').check();
 check('Erstes Öffnen liest alles', (await openVault()) === 0);
 const total = Number(/^(\d+) Notizen/.exec(await t('#st-left'))[1]);
-await page.waitForTimeout(300);
-check('Schnellstart speichert Vault', (await cacheKeys()).join() === 'cache.CacheVault');
+// IndexedDB schreibt asynchron: auf den Zielzustand warten statt fest zu schlafen
+const cacheBecomes = async want => { for (const end = Date.now() + 10000; Date.now() < end; await page.waitForTimeout(50)) if ((await cacheKeys()).join() === want) return true; return false; };
+check('Schnellstart speichert Vault', await cacheBecomes('cache.CacheVault'));
 fs.appendFileSync(path.join(vault, 'Formeln.md'), '\nNEUERINHALT\n');
 await restart();
-check('Nach Neustart nur Geändertes gelesen', (await openVault()) === total - 1);
+const reused = await openVault();
+check('Nach Neustart nur Geändertes gelesen', reused === total - 1);
+if (reused !== total - 1) console.log('  #st-left: ' + await t('#st-left'));
 await page.keyboard.press('Control+Shift+F');
 await page.fill('#search-input', 'NEUERINHALT');
 await page.waitForSelector('.sr');
 check('Geänderter Inhalt ist aktuell', (await t('.sr-title')) === 'Formeln');
-await page.locator('#st-version').click();
+await page.locator('#ribbon [data-act=about]').click();
 await page.locator('#about .cache-opt input').uncheck();
-await page.waitForTimeout(300);
-check('Ausschalten leert den Zwischenspeicher', (await cacheKeys()).length === 0);
+check('Ausschalten leert den Zwischenspeicher', await cacheBecomes(''));
 await page.locator('#about [data-close]').click();
 
 check('Keine Netzwerk-Requests: ' + (requests.join(', ') || 'keine'), requests.length === 0);
@@ -233,6 +269,204 @@ check('Keine Fehler/Dialoge: ' + (real.join(' | ') || 'keine') + ` (${problems.l
   check('Lädt offline aus dem Cache', (await p2.locator('#btn-open').count()) === 1);
   check('Keine Fehler in Web-Version: ' + (errs.join(' | ') || 'keine'), errs.filter(e => !/Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)).length === 0);
   await ctx.close(); srv.close();
+}
+// Update per Klick auf die Version (Web-App über localhost: Build A, dann Build B)
+{
+  const http = await import('node:http');
+  const { execFileSync } = await import('node:child_process');
+  // Build B: Kopie der Quellen mit höherer Versionsnummer
+  const bRoot = fs.mkdtempSync(path.join(out, 'build-b-'));
+  for (const d of ['src', 'scripts']) fs.cpSync(path.join(root, d), path.join(bRoot, d), { recursive: true });
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(bRoot, 'node_modules'));
+  const next = version.replace(/\d+$/, n => +n + 1);
+  fs.writeFileSync(path.join(bRoot, 'package.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(root, 'package.json'))), version: next }));
+  execFileSync('node', [path.join(bRoot, 'scripts/build.mjs')]);
+
+  const types = { html: 'text/html', js: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png' };
+  let dist, delay, broken, hung, body; // was der Server gerade ausliefert
+  const serveA = () => { dist = path.join(root, 'dist'); delay = 0; broken = null; hung = null; body = null; };
+  const asked = {}; // Anfragen je Datei
+  const srv = http.createServer((req, res) => {
+    const name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
+    const f = path.join(dist, name);
+    asked[name] = (asked[name] || 0) + 1;
+    if (name === hung) return; // Antwort bleibt aus
+    if (name === broken) { res.writeHead(500); return res.end(); }
+    if (body && name === '/version.json') { res.writeHead(200, { 'content-type': types.json }); return res.end(body); }
+    if (!f.startsWith(dist) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    setTimeout(() => { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }, name === '/version.json' ? delay : 0);
+  }).listen(0);
+  const url = `http://localhost:${srv.address().port}/`;
+  const errs = [];
+  const open = async () => {
+    serveA();
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.goto(url);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload(); // wie ein späterer Start: aus dem Cache des Service Workers
+    return { ctx, p };
+  };
+  const says = (p, re) => p.waitForFunction(s => !document.querySelector('#update-banner').hidden && new RegExp(s).test(document.querySelector('#update-text').textContent), re, { timeout: 10000 }).then(() => true, () => false);
+  const shows = (p, v) => p.waitForFunction(x => document.querySelector('#st-version')?.textContent === 'v' + x, v, { timeout: 15000 }).then(() => true, () => false);
+  const openIn = async p => { await p.setInputFiles('#dir-input', sv); await p.waitForSelector('.note-title'); };
+  const tabs = p => p.locator('#tabbar .tab').allTextContents();
+
+  let { ctx, p } = await open();
+  delay = 600;
+  await p.locator('#st-version').click();
+  check('Klick auf Version: Rückmeldung während der Suche', await says(p, 'Suche nach Updates'));
+  check('Klick auf Version: aktuell gemeldet', await says(p, `aktuelle Version \\(${version}\\)`));
+  check('Klick auf Version öffnet keinen Dialog', await p.locator('#about').isHidden());
+  delay = 0;
+  await ctx.setOffline(true);
+  await p.locator('#st-version').click();
+  check('Offline verständlich gemeldet', await says(p, 'offline'));
+  await ctx.setOffline(false);
+  broken = '/version.json';
+  await p.locator('#st-version').click();
+  check('Fehler verständlich gemeldet', await says(p, 'fehlgeschlagen.*500'));
+  dist = path.join(bRoot, 'dist'); broken = '/icon-192.png';
+  await p.locator('#st-version').click();
+  check('Fehlgeschlagene Installation gemeldet, alte Version läuft', await says(p, 'Installation.*fehlgeschlagen') && await shows(p, version));
+  broken = null;
+  body = JSON.stringify({ date: '2027-01-01' });
+  await p.locator('#st-version').click();
+  check('Versionsdatei ohne Version: Fehler statt „offline“', await says(p, 'fehlgeschlagen.*ohne Versionsangabe'));
+  body = null;
+  await openIn(p);
+  await p.locator('.note-body a.internal-link[data-target="Projekte/Projekt Alpha.md"]').first().click({ modifiers: ['Control'] });
+  await p.waitForFunction(() => document.querySelector('.note-title')?.textContent === 'Projekt Alpha');
+  const tabsBefore = await tabs(p);
+  await p.locator('#st-version').click();
+  check('Klick installiert B und startet neu (Vault offen)', await shows(p, next));
+  await openIn(p);
+  check('Tabs bleiben nach dem Neustart: ' + tabsBefore.join(', '), tabsBefore.length === 2 && (await tabs(p)).join('|') === tabsBefore.join('|'));
+  await ctx.close();
+
+  ({ ctx, p } = await open());
+  await openIn(p);
+  dist = path.join(bRoot, 'dist');
+  await p.locator('#ribbon [data-act=about]').click();
+  await p.locator('#btn-update').click();
+  check('„Nach Updates suchen“ installiert und startet neu', await shows(p, next));
+  await ctx.close();
+
+  // Neue Version wurde schon im Hintergrund installiert (Vault offen) → Klick startet neu
+  ({ ctx, p } = await open());
+  await openIn(p);
+  dist = path.join(bRoot, 'dist');
+  await p.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update()); // wie die eigene Prüfung des Browsers
+  check('Hintergrund-Update: Hinweis statt Zwangsneustart', await says(p, 'Update installiert') && await shows(p, version));
+  await p.locator('#st-version').click();
+  check('Klick nach Hintergrund-Update startet neu', await shows(p, next));
+  await ctx.close();
+
+  // Neuer Service Worker hat übernommen, bevor die Seite zuhörte → Klick lädt trotzdem neu
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => {
+      localStorage.setItem('or.autoUpdate', 'false');
+      navigator.serviceWorker?.addEventListener('controllerchange', e => e.stopImmediatePropagation()); // Ereignis „verpasst“
+    });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.goto(url);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload();
+    dist = path.join(bRoot, 'dist');
+    await p.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration(), old = reg.active;
+      await reg.update();
+      while (reg.installing || reg.waiting || reg.active === old || reg.active.state !== 'activated') await new Promise(r => setTimeout(r, 50));
+    });
+    await p.locator('#st-version').click();
+    check('Schon aktivierter Service Worker: Klick startet neu', await shows(p, next));
+    await ctx.close();
+  }
+
+  // Suche beim Start: höchstens einmal pro Kalendertag
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.clock.install(); // Zeitgeber der Seite vorspulbar
+    const checks = () => asked['/version.json'] || 0;
+    const later = async ms => { await p.clock.fastForward(ms); await p.waitForTimeout(400); };
+    const start = async () => { const n = checks(); await (p.url() === url ? p.reload() : p.goto(url)); await p.evaluate(() => navigator.serviceWorker.ready); await later(5000); return checks() - n; };
+    const banner = () => p.locator('#update-banner').isVisible();
+    const yesterday = () => p.evaluate(() => localStorage.setItem('or.lastUpdateCheck', String(Date.now() - 24 * 60 * 60 * 1000)));
+    broken = '/version.json';
+    check('Erster Start des Tages sucht', await start() === 1);
+    check('Fehlgeschlagene Suche beim Start bleibt still', !(await banner()));
+    broken = null;
+    check('Fehlgeschlagene Suche zählt nicht als heute gesucht', await start() === 1);
+    check('Ohne neue Version keine Meldung', !(await banner()));
+    check('Zweiter Start am selben Tag sucht nicht', await start() === 0);
+    const sw = asked['/sw.js'];
+    await later(3 * 60 * 60 * 1000);
+    check('Keine stündliche Suche', asked['/sw.js'] === sw);
+    let n = checks();
+    await p.locator('#st-version').click();
+    check('Klick sucht auch nach der Tagessuche', await says(p, 'aktuelle Version') && checks() === n + 1);
+    await yesterday();
+    check('Am Folgetag sucht der Start wieder', await start() === 1);
+    await yesterday();
+    await p.reload(); await p.evaluate(() => navigator.serviceWorker.ready);
+    await openIn(p);
+    dist = path.join(bRoot, 'dist');
+    await later(5000);
+    check('Fund beim Start: Hinweis statt Zwangsneustart', await says(p, 'Update installiert') && await shows(p, version));
+    await ctx.close();
+  }
+
+  // Hängender Download: Zeitlimit statt endlosem „wird installiert …“
+  {
+    serveA();
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.clock.install();
+    await p.goto(url);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload();
+    hung = '/version.json';
+    await p.locator('#st-version').click();
+    await says(p, 'Suche nach Updates');
+    await p.clock.fastForward(60 * 1000);
+    check('Hängende Suche bricht mit Meldung ab', await says(p, 'fehlgeschlagen.*Zeitüberschreitung'));
+    hung = '/icon-192.png'; dist = path.join(bRoot, 'dist');
+    await p.locator('#st-version').click();
+    await says(p, 'wird installiert');
+    await p.waitForTimeout(500);
+    await p.clock.fastForward(5 * 60 * 1000);
+    check('Hängender Download bricht mit Meldung ab, alte Version läuft', await says(p, 'Installation.*Zeitüberschreitung') && await shows(p, version));
+    await ctx.close();
+  }
+  check('Keine Fehler beim Update: ' + (errs.join(' | ') || 'keine'), errs.length === 0);
+  srv.closeAllConnections(); srv.close();
+}
+
+// HTML-Datei: nur Suche und Link zur neuen Version
+{
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+  await ctx.route('**/version.json', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', date: '2027-01-01', download: 'https://nomiknomik.github.io/obsidian-html/' }) }));
+  const p = await ctx.newPage();
+  await p.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
+  await p.locator('#welcome').waitFor();
+  await p.setInputFiles('#dir-input', sv);
+  await p.waitForSelector('.note-title');
+  await p.locator('#st-version').click();
+  const link = p.locator('#update-banner a');
+  check('HTML-Datei: Link zur neuen Version', await link.waitFor({ timeout: 5000 }).then(() => link.getAttribute('href'), () => null) === 'https://nomiknomik.github.io/obsidian-html/obsidian-reader.html');
+  check('HTML-Datei: Hinweis zum Speichern', /Speichern|speichern/.test(await p.locator('#update-text').textContent()));
+  await ctx.close();
 }
 await browser.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
