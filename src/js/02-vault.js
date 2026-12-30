@@ -97,15 +97,25 @@ OR.Vault = class {
     return v;
   }
 
-  async load(progress) {
+  /* Stand der gelesenen Notizen: Pfad -> [Änderungsdatum, Größe, Text] */
+  snapshot() {
+    return new Map([...this.notes].map(([p, n]) => { const f = this.files.get(p); return [p, [f.mtime, f.size, n.text]]; }));
+  }
+
+  /* cache: früherer snapshot(); unveränderte Dateien (Datum + Größe) werden nicht erneut gelesen */
+  async load(progress, cache) {
     const notes = [...this.files.values()].filter(f => f.kind === 'note');
     let done = 0;
     this.failed = [];
+    this.reused = 0;
     const work = async f => {
       try {
         const file = await f.getFile();
         f.mtime = file.lastModified; f.size = file.size;
-        this.notes.set(f.path, this.parseNote(f.path, await file.text()));
+        const old = cache?.get(f.path);
+        const same = !!old && old[0] === file.lastModified && old[1] === file.size;
+        this.notes.set(f.path, this.parseNote(f.path, same ? old[2] : await file.text()));
+        if (same) this.reused++;
       } catch (e) {
         this.failed.push(f.path); // unlesbare Datei überspringen statt abzubrechen
       }

@@ -39,7 +39,14 @@
 
   async function finish(v) {
     if (!v.files.size) { status('Der Ordner enthält keine Dateien.'); return; }
-    await v.load(status);
+    // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
+    const key = 'cache.' + v.name;
+    const stored = cacheOn() ? await OR.idb.get(key) : undefined;
+    const cache = app.vault?.name === v.name ? app.vault.snapshot() : stored;
+    const t0 = performance.now();
+    await v.load(status, cache);
+    const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    if (cacheOn() && (stored?.size !== v.notes.size || v.reused !== v.notes.size)) OR.idb.set(key, v.snapshot());
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -47,7 +54,8 @@
     $('#vault-name').textContent = v.name;
     document.title = v.name + ' – Obsidian Reader';
     renderTree();
-    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '');
+    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') +
+      ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : '');
     if (v.failed.length) console.warn('Nicht lesbare Dateien:', v.failed);
     // Suchindex erst nach der ersten Anzeige im Leerlauf aufbauen
     (window.requestIdleCallback || setTimeout)(() => { if (app.search?.vault === v) app.search.docs; }, { timeout: 3000 });
@@ -68,6 +76,22 @@
       if (start) go(start); else showGraph();
     }
   }
+
+  /* ---------- Schnellstart-Zwischenspeicher (nur auf Wunsch) ---------- */
+  const cacheOn = () => OR.store.get('cache', false) === true;
+  function syncCacheOpt() {
+    const on = cacheOn();
+    $$('.cache-opt input').forEach(c => c.checked = on);
+    const note = $('#privacy-store'); // fehlt, sobald ein Vault offen ist
+    if (note) note.textContent = on ? 'Schnellstart an: Notiztexte liegen im Browser-Speicher dieses Geräts' : 'Inhalte werden nicht im Browser gespeichert';
+  }
+  $$('.cache-opt input').forEach(c => c.onchange = async () => {
+    OR.store.set('cache', c.checked);
+    syncCacheOpt();
+    if (!c.checked) await OR.idb.delPrefix('cache.');
+    else if (app.vault) await OR.idb.set('cache.' + app.vault.name, app.vault.snapshot());
+  });
+  syncCacheOpt();
 
   async function showRecent() {
     const h = await OR.idb.get('lastHandle');
@@ -629,6 +653,8 @@
     about: openAbout
   };
   $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
+  $('#st-version').textContent = 'v' + OR_BUILD.version;
+  $('#st-version').onclick = openAbout;
   $('#btn-open').onclick = openPicker;
   $('#dir-input').onchange = e => {
     const files = [...e.target.files];
