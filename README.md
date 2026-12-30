@@ -36,6 +36,6 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 ```
 npm install
 npm run build      # → dist/obsidian-reader.html
-npm test           # Build + Playwright-Smoke-Test mit test/sample-vault (benötigt playwright)
+npm test           # Build + Smoke-Test (Playwright; einmalig: npx playwright install chromium)
 ```
 Struktur: `src/index.html` (Gerüst), `src/styles.css`, `src/js/*` (util, vault, markdown, search, graph, app), `scripts/build.mjs` (inlined alles, berechnet CSP-Hash). Anforderungen: [docs/PRD.md](docs/PRD.md), Recherche: [docs/RESEARCH.md](docs/RESEARCH.md).

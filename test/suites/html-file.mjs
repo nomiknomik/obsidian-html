@@ -1,0 +1,22 @@
+// HTML-Datei: nur Suche und Link zur neuen Version
+import path from 'node:path';
+import fs from 'node:fs';
+import { check, appFile, sv } from '../lib.mjs';
+
+export default async function ({ browser }) {
+  {
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
+    await ctx.route('**/version.json', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', date: '2027-01-01', download: 'https://nomiknomik.github.io/obsidian-html/' }) }));
+    const p = await ctx.newPage();
+    await p.goto(appFile);
+    await p.locator('#welcome').waitFor();
+    await p.setInputFiles('#dir-input', sv);
+    await p.waitForSelector('.note-title');
+    await p.locator('#st-version').click();
+    const link = p.locator('#update-banner a');
+    check('HTML-Datei: Link zur neuen Version', await link.waitFor({ timeout: 5000 }).then(() => link.getAttribute('href'), () => null) === 'https://nomiknomik.github.io/obsidian-html/obsidian-reader.html');
+    check('HTML-Datei: Hinweis zum Speichern', /Speichern|speichern/.test(await p.locator('#update-text').textContent()));
+    await ctx.close();
+  }
+}

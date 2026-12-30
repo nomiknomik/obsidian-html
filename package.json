@@ -20,7 +20,8 @@
     "katex": "^0.19.1",
     "marked": "^18.4.2",
     "marked-footnote": "^1.4.0",
-    "mermaid": "13.0.0"
+    "mermaid": "13.0.0",
+    "playwright": "1.63.0"
   },
   "private": true,
   "type": "module",
