@@ -40,6 +40,8 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 - Vault mit 5.000 Notizen lädt in < 10 s.
 - Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Design, Sortierung von Dateibaum und Suche, den Schnellstart-Schalter, je Vault die zuletzt geöffnete Notiz und die offenen Tabs (Pfade) sowie den Zeitpunkt der letzten erfolgreichen Update-Suche; IndexedDB merkt sich das Ordner-Handle). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
 
+Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil.
+
 ## 7. Akzeptanzkriterien V1
 1. Ein Obsidian-Vault kann in Edge geöffnet und jede Notiz gelesen werden. ✅
 2. Wikilinks navigieren, Bilder und PDFs werden eingebettet angezeigt. ✅

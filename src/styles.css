@@ -191,7 +191,11 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 .sw.sel{background:var(--sel)}
 .sw small{color:var(--text-faint);margin-left:8px}
 .modal-hint{font-size:11px;color:var(--text-faint);padding:6px 4px 0}
-.about{padding:20px 24px}
+.about{padding:20px 24px;max-height:76vh;overflow:auto}
+.storage-link{text-decoration:underline;color:var(--text-muted);font-size:inherit;padding:0}
+.storage-link:hover{color:var(--text)}
+#welcome .storage-link{display:inline;width:auto;margin:0;padding:0;font-size:var(--fs-m)}
+#storage-body{overflow-wrap:anywhere}
 .about h2{margin-top:0}
 .about button{padding:8px 14px;margin:6px 6px 6px 0}
 .keys{font-size:13px;color:var(--text-muted);padding-left:18px}

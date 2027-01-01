@@ -9,7 +9,7 @@ Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** (ca. 3,5 MB) 
 
 Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Firmen-Richtlinie gesperrt ist: **Kompatibilitätsmodus**.
 
-**Wichtig:** Der Vault wird nur lokal im Browser gelesen – auch in der Online-Version wird nichts hochgeladen. Die Seite darf technisch (CSP) nur mit ihrer eigenen Adresse sprechen und lädt dort nur `version.json`.
+**Wichtig:** Der Vault wird nur lokal im Browser gelesen – auch in der Online-Version wird nichts hochgeladen. Die Seite darf technisch (CSP) nur mit ihrer eigenen Adresse sprechen und lädt dort nur `version.json`. Wo was liegt, zeigt der Link **Wo liegen meine Daten?** (Startseite und unten rechts).
 
 **Kürzel:** Strg+Klick/Mittelklick neuer Tab · Alt+1–9 Tab wechseln · Alt+W Tab schließen · Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
 
