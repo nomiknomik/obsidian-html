@@ -53,6 +53,17 @@
   }
 
   const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
+    // Schnellstart: sofort aus dem Zwischenspeicher anzeigen, danach im Hintergrund mit dem Ordner abgleichen
+    const stored = cacheOn() && app.vault?.name !== h.name ? await OR.idb.get('cache.' + h.name) : undefined;
+    if (stored?.files) {
+      const quick = OR.Vault.fromCache(h, stored);
+      quick.started = started;
+      OR.log.add(`Aus Zwischenspeicher: ${quick.notes.size} Notizen, ${quick.files.size} Dateien`);
+      await OR.idb.set('lastHandle', h);
+      await finish(quick, done);
+      await verify(quick, h);
+      return;
+    }
     const v = await OR.Vault.fromHandle(h);
     v.started = started; // Einlesezeit inkl. Ordner durchsuchen
     OR.log.add(`Ordner durchsucht: ${OR.diag.files} Dateien, ${OR.diag.dirs} Ordner${v.rest ? ', Anhangsordner zurückgestellt' : ''}`);
@@ -60,17 +71,55 @@
     await finish(v, done);
   });
 
+  async function verify(old, h) {
+    const started = performance.now();
+    const secs = () => ((performance.now() - started) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    try {
+      const fresh = await OR.Vault.fromHandle(h);
+      const cache = old.snapshot();
+      await fresh.load(cache);
+      if (fresh.rest) await fresh.loadRest(cache);
+      const changed = fresh.notes.size - fresh.reused;
+      const removed = [...old.notes.keys()].filter(p => !fresh.notes.has(p)).length;
+      OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
+      if (cacheOn()) OR.idb.set('cache.' + fresh.name, fresh.record());
+      if (app.vault !== old) return; // inzwischen neu geöffnet
+      const differs = changed || removed || fresh.files.size !== old.files.size;
+      if (differs) old.dispose(); else fresh.blobs = old.blobs;
+      app.vault = fresh;
+      app.search = new OR.Search(fresh);
+      renderTree(); renderBookmarks();
+      const cur = app.current;
+      if (cur && fresh.files.has(cur)) {
+        revealInTree(cur);
+        if (differs && view.querySelector('.note,.viewer')) {
+          const top = view.scrollTop;
+          app.current = null;
+          await show(cur);
+          view.scrollTop = top;
+        } else updateSidebar(cur);
+      }
+      $('#st-left').textContent = `${fresh.notes.size} Notizen · ${fresh.files.size - fresh.notes.size - fresh.failed.length} Anhänge · ${fresh.unresolved} offene Links` +
+        (fresh.failed.length ? ` · ${fresh.failed.length} nicht lesbar` : '') + ` · abgeglichen in ${secs()} s: ${changed} geändert, ${removed} entfernt`;
+    } catch (e) {
+      console.warn(e);
+      OR.log.fail('Abgleich', e);
+      $('#st-left').textContent = `Abgleich fehlgeschlagen (${e.name}). Angezeigt wird der zwischengespeicherte Stand.`;
+    }
+  }
+
   async function finish(v, done) {
     if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
     const key = 'cache.' + v.name;
-    const stored = cacheOn() ? await OR.idb.get(key) : undefined;
-    const cache = app.vault?.name === v.name ? app.vault.snapshot() : stored;
-    OR.log.add(`Zwischenspeicher: ${stored?.size ?? 0} Einträge`);
+    const stored = !v.fromCache && cacheOn() ? await OR.idb.get(key) : undefined;
+    const storedNotes = stored instanceof Map ? stored : stored?.notes; // bis 1.9 nur die Notizen
+    const cache = app.vault?.name === v.name ? app.vault.snapshot() : storedNotes;
+    if (!v.fromCache) OR.log.add(`Zwischenspeicher: ${storedNotes?.size ?? 0} Einträge`);
     const t0 = v.started ?? performance.now();
-    await v.load(cache);
+    if (!v.fromCache) await v.load(cache);
     done(); // Anzeige des Fortschritts beenden
-    OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}`);
+    if (!v.fromCache) OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}, davon Auswerten ${(OR.diag.parseMs / 1000).toFixed(1)} s`);
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     app.vault?.dispose();
     app.vault = v;
@@ -81,14 +130,18 @@
     renderTree();
     const showCounts = () => {
       $('#st-left').textContent = `${v.notes.size} Notizen · ` + (v.pending ? 'Anhänge werden gesucht …' : `${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links`) +
-        (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') + ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : '');
+        (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') +
+        (v.fromCache ? ` · aus dem Zwischenspeicher in ${secs} s · gleiche mit dem Ordner ab …` : ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : ''));
     };
     // Datum/Größe der Anhänge (nur für diese Sortierungen) nicht abwarten
     const sortStats = () => {
       if (!/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) return;
       v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
     };
-    const saveCache = () => { if (cacheOn() && (stored?.size !== v.notes.size || v.reused !== v.notes.size)) OR.idb.set(key, v.snapshot()); };
+    const saveCache = () => {
+      if (v.fromCache || !cacheOn()) return;
+      if (stored?.files?.length !== v.files.size || storedNotes.size !== v.notes.size || v.reused !== v.notes.size) OR.idb.set(key, v.record());
+    };
     if (v.rest) {
       v.pending = v.loadRest(cache).then(() => {
         v.pending = null;
@@ -132,13 +185,13 @@
     const on = cacheOn();
     $$('.cache-opt input').forEach(c => c.checked = on);
     const note = $('#privacy-store'); // fehlt, sobald ein Vault offen ist
-    if (note) note.textContent = on ? 'Schnellstart an: Notiztexte liegen im Browser-Speicher dieses Geräts' : 'Inhalte werden nicht im Browser gespeichert';
+    if (note) note.textContent = on ? 'Schnellstart an: Notiztexte und Dateiliste liegen im Browser-Speicher dieses Geräts' : 'Inhalte werden nicht im Browser gespeichert';
   }
   $$('.cache-opt input').forEach(c => c.onchange = async () => {
     OR.store.set('cache', c.checked);
     syncCacheOpt();
     if (!c.checked) await OR.idb.delPrefix('cache.');
-    else if (app.vault) await OR.idb.set('cache.' + app.vault.name, app.vault.snapshot());
+    else if (app.vault) await OR.idb.set('cache.' + app.vault.name, app.vault.record());
   });
   syncCacheOpt();
 
@@ -609,7 +662,7 @@
         'Einstellungen: Design, Sortierung, offene Tabs und zuletzt geöffnete Notiz (als Dateipfade), Zeitpunkt der letzten Update-Suche.',
         'Diagnose-Log: Zahlen, Zeiten und Fehlerarten der letzten Starts, keine Namen oder Inhalte.',
         handle ? `Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis, kein Inhalt).` : 'Kein Ordner gemerkt.',
-        cached.length ? `Schnellstart: Notiztexte von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
+        cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
