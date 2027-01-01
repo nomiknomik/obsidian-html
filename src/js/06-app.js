@@ -30,23 +30,47 @@
     }
   }
 
-  async function loadHandle(h) {
-    status('Lese Ordner …');
+  /* Einlesen mit laufender Anzeige; alle 5 s ein Zwischenstand ins Log */
+  async function loading(mode, job) {
+    Object.assign(OR.diag, { files: 0, dirs: 0, open: 0, read: 0, total: 0 });
+    OR.log.add(`Einlesen beginnt (${mode}, Schnellstart ${cacheOn() ? 'an' : 'aus'})`);
     const started = performance.now();
-    const v = await OR.Vault.fromHandle(h, status);
-    v.started = started; // Einlesezeit inkl. Ordner durchsuchen
-    await OR.idb.set('lastHandle', h);
-    await finish(v);
+    let ticks = 0;
+    const state = () => { const d = OR.diag; return d.total ? `${d.read} / ${d.total} Notizen gelesen` : `${d.files} Dateien, ${d.dirs} Ordner (${d.open} offen)`; };
+    status('Lese Ordner …');
+    const timer = setInterval(() => {
+      status(`Lese … ${state()} · ${Math.round((performance.now() - started) / 1000)} s`);
+      if (++ticks % 5 === 0) OR.log.add('läuft: ' + state());
+    }, 1000);
+    try { await job(started, () => clearInterval(timer)); }
+    catch (e) {
+      console.warn(e);
+      clearInterval(timer);
+      OR.log.fail('Einlesen', e);
+      status(`Einlesen abgebrochen (${e.name}). Bitte das Diagnose-Log kopieren.`);
+    }
+    finally { clearInterval(timer); }
   }
 
-  async function finish(v) {
-    if (!v.files.size && !v.rest) { status('Der Ordner enthält keine Dateien.'); return; }
+  const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
+    const v = await OR.Vault.fromHandle(h);
+    v.started = started; // Einlesezeit inkl. Ordner durchsuchen
+    OR.log.add(`Ordner durchsucht: ${OR.diag.files} Dateien, ${OR.diag.dirs} Ordner${v.rest ? ', Anhangsordner zurückgestellt' : ''}`);
+    await OR.idb.set('lastHandle', h);
+    await finish(v, done);
+  });
+
+  async function finish(v, done) {
+    if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
     const key = 'cache.' + v.name;
     const stored = cacheOn() ? await OR.idb.get(key) : undefined;
     const cache = app.vault?.name === v.name ? app.vault.snapshot() : stored;
+    OR.log.add(`Zwischenspeicher: ${stored?.size ?? 0} Einträge`);
     const t0 = v.started ?? performance.now();
-    await v.load(status, cache);
+    await v.load(cache);
+    done(); // Anzeige des Fortschritts beenden
+    OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}`);
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     app.vault?.dispose();
     app.vault = v;
@@ -68,6 +92,7 @@
     if (v.rest) {
       v.pending = v.loadRest(cache).then(() => {
         v.pending = null;
+        OR.log.add(`Anhangsordner durchsucht: ${v.files.size} Dateien insgesamt`);
         saveCache();
         if (app.vault !== v) return;
         app.search = new OR.Search(v);
@@ -98,6 +123,7 @@
       const start = [...v.notes.keys()].find(p => /^(readme|index|start|home|welcome|willkommen)\.md$/i.test(p)) || [...v.notes.keys()].sort(OR.collator.compare)[0];
       if (start) go(start); else showGraph();
     }
+    OR.log.add('Vault angezeigt');
   }
 
   /* ---------- Schnellstart-Zwischenspeicher (nur auf Wunsch) ---------- */
@@ -124,7 +150,9 @@
     b.textContent = `Zuletzt geöffnet: ${h.name}`;
     b.onclick = async () => {
       try {
-        if ((await h.requestPermission({ mode: 'read' })) === 'granted') await loadHandle(h);
+        const answer = await h.requestPermission({ mode: 'read' });
+        OR.log.add('Freigabe Ordner: ' + answer);
+        if (answer === 'granted') await loadHandle(h);
       } catch (e) { status('Zugriff nicht möglich: ' + e.message); }
     };
   }
@@ -579,6 +607,7 @@
         !window.showDirectoryPicker && 'Dieser Browser bietet keinen direkten Ordnerzugriff an.'),
       ...section('Im Browser gespeichert',
         'Einstellungen: Design, Sortierung, offene Tabs und zuletzt geöffnete Notiz (als Dateipfade), Zeitpunkt der letzten Update-Suche.',
+        'Diagnose-Log: Zahlen, Zeiten und Fehlerarten der letzten Starts, keine Namen oder Inhalte.',
         handle ? `Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis, kein Inhalt).` : 'Kein Ordner gemerkt.',
         cached.length ? `Schnellstart: Notiztexte von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
@@ -594,6 +623,19 @@
     $('#storage').hidden = false;
   }
   $$('[data-storage]').forEach(b => b.onclick = openStorage);
+
+  /* ---------- Diagnose-Log ---------- */
+  function openDiag() {
+    $('#about').hidden = true;
+    $('#diag textarea').value = OR.log.text();
+    $('#diag-status').textContent = '';
+    $('#diag').hidden = false;
+  }
+  $$('[data-diag]').forEach(b => b.onclick = openDiag);
+  $('#diag-copy').onclick = async () => {
+    const text = $('#diag textarea').value = OR.log.text(); // aktueller Stand, auch während es noch lädt
+    $('#diag-status').textContent = await copyText(text) ? '✓ Kopiert' : 'Kopieren nicht möglich – Text markieren (Strg+A) und Strg+C drücken.';
+  };
 
   const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   /* ---------- Updates & installierbare App (PWA) ---------- */
@@ -818,7 +860,7 @@
   $('#dir-input').onchange = e => {
     const files = [...e.target.files];
     e.target.value = ''; // Chromium: Formularzustand mit (Umlaut-)Pfaden bei Hash-Navigation vermeiden
-    if (files.length) { status('Lese Dateien …'); finish(OR.Vault.fromFileList(files)); }
+    if (files.length) loading('Kompatibilitätsmodus', (started, done) => { OR.log.add(`Browser meldet ${files.length} Dateien`); return finish(OR.Vault.fromFileList(files), done); });
   };
   $('#btn-back').onclick = () => history.back();
   $('#btn-fwd').onclick = () => history.forward();

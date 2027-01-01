@@ -89,6 +89,7 @@
           <li><i data-icon="eye-off"></i><span id="privacy-store">Inhalte werden nicht im Browser gespeichert</span></li>
         </ul>
         <button class="storage-link" data-storage>Wo liegen meine Daten?</button>
+        <button class="storage-link" data-diag>Diagnose-Log (bei Problemen)</button>
       </div>
     </div>
   </main>
@@ -121,6 +122,7 @@
     <p>Offline-Leser für Obsidian-Vaults. Alle Daten bleiben lokal. Die App darf technisch (Content-Security-Policy) nur mit ihrer eigenen Webadresse sprechen. Beim Start sucht die App höchstens einmal am Tag nach einer neuen Version, ein Klick auf die Versionsnummer sucht sofort. Dabei wird lediglich die Versionsdatei (version.json) abgefragt – Vault-Inhalte werden nie übertragen.</p>
     <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen auf diesem Gerät zwischenspeichern, beim nächsten Öffnen nur Geändertes lesen</span></label>
     <p class="muted">Ausschalten löscht den Zwischenspeicher sofort.</p>
+    <button class="secondary" data-diag>Diagnose-Log</button>
     <button id="btn-update" class="primary">Nach Updates suchen</button>
     <div id="update-result" class="muted"></div>
     <h3>Tastenkürzel</h3>
@@ -128,6 +130,17 @@
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>
+<div id="diag" class="modal" hidden>
+  <div class="modal-box about">
+    <h2>Diagnose-Log</h2>
+    <p class="muted">Nur Zahlen, Zeiten und Fehlerarten. Keine Datei- oder Ordnernamen, keine Notizinhalte. Es wird nichts verschickt.</p>
+    <textarea readonly spellcheck="false" aria-label="Diagnose-Log"></textarea>
+    <button id="diag-copy" class="primary">Log kopieren</button>
+    <button class="secondary" data-close>Schließen</button>
+    <div id="diag-status" class="muted" role="status"></div>
+  </div>
+</div>
+
 <div id="storage" class="modal" hidden>
   <div class="modal-box about">
     <h2>Wo liegen meine Daten?</h2>

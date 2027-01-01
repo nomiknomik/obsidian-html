@@ -93,12 +93,13 @@ OR.idb = {
     return this._db;
   },
   async get(k) {
-    try { const db = await this.db(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-    catch { return undefined; }
+    // Zeitlimit: ein hängender Speicher darf das Einlesen nicht aufhalten
+    try { return await OR.within(this.db().then(db => new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })), OR.limits.db); }
+    catch (e) { OR.log.fail('Zwischenspeicher', e); return undefined; }
   },
   async set(k, v) {
-    try { const db = await this.db(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
-    catch { /* ignorieren */ }
+    try { await OR.within(this.db().then(db => new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); })), OR.limits.db); }
+    catch (e) { OR.log.fail('Speichern', e); }
   },
   async keys() {
     try { const db = await this.db(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
