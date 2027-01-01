@@ -8,14 +8,32 @@ export default async function ({ browser }) {
   await context.addInitScript(() => {
     localStorage.setItem('or.autoUpdate', 'false');
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('AutoVault', { create: true });
-    // Freigabe verloren: der Browser fragt erst wieder nach einem Klick
-    if (localStorage.getItem('prompt')) {
-      FileSystemHandle.prototype.queryPermission = async () => 'prompt';
-      FileSystemHandle.prototype.requestPermission = async () => 'granted';
-    }
+    // Chromium in der CI stürzt ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist: nur vormerken
+    // und beim Lesen durch ein Ersatz-Objekt ersetzen, das an den echten Ordner weiterreicht
+    const real = () => window.showDirectoryPicker();
+    const lost = () => localStorage.getItem('prompt'); // Freigabe verloren: erst wieder nach einem Klick
+    const remembered = {
+      kind: 'directory', name: 'AutoVault',
+      queryPermission: async () => lost() ? 'prompt' : 'granted',
+      requestPermission: async () => 'granted',
+      entries: async function* () { yield* (await real()).entries(); },
+      getDirectoryHandle: async (...a) => (await real()).getDirectoryHandle(...a),
+      getFileHandle: async (...a) => (await real()).getFileHandle(...a)
+    };
+    const { put, get } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (v, k) {
+      if (k !== 'lastHandle') return put.call(this, v, k);
+      localStorage.setItem('remembered', v.name);
+      return put.call(this, null, k);
+    };
+    IDBObjectStore.prototype.get = function (k) {
+      const r = get.call(this, k);
+      if (k === 'lastHandle' && localStorage.getItem('remembered')) Object.defineProperty(r, 'result', { get: () => remembered });
+      return r;
+    };
   });
   const errors = [];
-  // Neue Seite statt reload(): Chromium stürzt in der CI beim Neuladen mit gemerktem Test-Handle ab
+  // Neustart = neue Seite
   let page;
   const start = async () => {
     await page?.close();
