@@ -1,13 +1,14 @@
 // Endloses Laden: hängt eine Datei, ein Ordner oder der Zwischenspeicher, muss der Vault trotzdem öffnen,
 // und das Diagnose-Log nennt die Stelle – ohne Datei-, Ordnernamen oder Inhalte
 import path from 'node:path';
-import { check, root, version } from '../lib.mjs';
+import { check, root, version, memoryVaults } from '../lib.mjs';
 
 async function run(browser, fault) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(memoryVaults);
   await page.addInitScript(fault => {
     localStorage.setItem('or.autoUpdate', 'false');
     localStorage.setItem('or.cache', 'true');

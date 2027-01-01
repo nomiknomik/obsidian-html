@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { check, result } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const all = ['reader', 'sortierung', 'mermaid', 'cache', 'anhaenge', 'haenger', 'schnell', 'autostart', 'tresor', 'pwa', 'update', 'html-file', 'style'];
+const all = ['reader', 'sortierung', 'mermaid', 'cache', 'anhaenge', 'haenger', 'schnell', 'autostart', 'tresor', 'robust', 'pwa', 'update', 'html-file', 'style'];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : all;
 const browser = await chromium.launch();
 for (const name of names) {

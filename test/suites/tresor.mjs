@@ -1,7 +1,7 @@
 // Tresor: auf C: liegt über den Vault-Inhalt nur Verschlüsseltes, der Schlüssel nur im Vault
 import path from 'node:path';
 import fs from 'node:fs';
-import { check, until, root, keyedVault } from '../lib.mjs';
+import { check, until, root, keyedVault, memoryVaults } from '../lib.mjs';
 
 const KEYFILE = 'obsidian-reader-schluessel.txt';
 const KEYPATH = '.obsidian/' + KEYFILE;
@@ -14,6 +14,7 @@ export default async function ({ browser }) {
   page.on('pageerror', e => errors.push(e.message));
   for (const url of ['https://reader.test/**', 'http://reader.test/**'])
     await page.route(url, r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(memoryVaults);
   await page.addInitScript(KEYFILE => {
     localStorage.setItem('or.autoUpdate', 'false');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
@@ -63,7 +64,7 @@ export default async function ({ browser }) {
     db.close();
     return { keys, text: JSON.stringify([Object.entries(localStorage), keys, values.map(plain), decodeURIComponent(location.href)]) };
   });
-  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle').sort().join();
+  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle' && k !== 'vaults').sort().join();
   const clean = async () => !SECRET.test((await stored()).text);
   const both = 'enc.cache.TresorVault,enc.tabs.TresorVault';
   const becomes = want => until(async () => (await entries()) === want);

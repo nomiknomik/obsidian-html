@@ -1,12 +1,13 @@
 // Ordnerzugriff: fester Anhangsordner wird erst nach der ersten Anzeige durchsucht
 import path from 'node:path';
-import { check, root } from '../lib.mjs';
+import { check, root, memoryVaults } from '../lib.mjs';
 
 export default async function ({ browser }) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(memoryVaults);
   await page.addInitScript(() => {
     localStorage.setItem('or.autoUpdate', 'false');
     // Anhangsordner erst auflisten, wenn der Test ihn freigibt

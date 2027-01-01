@@ -1,7 +1,7 @@
 // PWA über lokalen Webserver (wie GitHub Pages)
 import path from 'node:path';
 import fs from 'node:fs';
-import { check, root } from '../lib.mjs';
+import { check, until, root } from '../lib.mjs';
 
 export default async function ({ browser }) {
   {
@@ -16,9 +16,16 @@ export default async function ({ browser }) {
     const ctx = await browser.newContext();
     const p2 = await ctx.newPage();
     const errs = []; p2.on('pageerror', e => errs.push(e.message)); p2.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    // Caches anlegen, bevor der Service Worker aktiv wird (gleiche Adresse, noch ohne App)
+    await p2.goto(`http://localhost:${port}/manifest.webmanifest`);
+    await p2.evaluate(async () => { await caches.open('andere-app'); await caches.open('obsidian-reader-0.0.0'); });
     await p2.goto(`http://localhost:${port}/`);
     const sw = await p2.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
     check('Service Worker aktiv (offline nutzbar)', sw);
+    check('Service Worker löscht nur eigene alte Caches', await until(async () => {
+      const keys = await p2.evaluate(() => caches.keys());
+      return keys.includes('andere-app') && !keys.includes('obsidian-reader-0.0.0');
+    }));
     const man = await p2.evaluate(async () => (await (await fetch(document.querySelector('link[rel=manifest]').href)).json()).display);
     check('Manifest installierbar (standalone)', man === 'standalone');
     await ctx.setOffline(true);
