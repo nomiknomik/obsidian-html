@@ -64,7 +64,7 @@ export default async function ({ browser }) {
     db.close();
     return { keys, text: JSON.stringify([Object.entries(localStorage), keys, values.map(plain), decodeURIComponent(location.href)]) };
   });
-  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle' && k !== 'vaults').sort().join();
+  const entries = async () => (await stored()).keys.filter(k => !['lastHandle', 'vaults', 'starts'].includes(k)).sort().join();
   const clean = async () => !SECRET.test((await stored()).text);
   const both = 'enc.cache.TresorVault,enc.tabs.TresorVault';
   const becomes = want => until(async () => (await entries()) === want);
@@ -130,6 +130,34 @@ export default async function ({ browser }) {
   await restart();
   check('Ohne Browser-Speicher gelten die Einstellungen aus der Datei', await until(async () => (await theme()) === 'light' && (await page.locator('#tree-sort').inputValue()) === 'name-desc'));
   check('Mit Einstellungen in der Datei: Speicher bleibt lesbar', await becomes(both) && await banner.isHidden());
+
+  /* Aufgeklappte Ordner überstehen den Neustart, auch ohne Browser-Tabs */
+  const folder = page.locator('#tree .tree-folder[data-folder="Geheimordner"]');
+  await page.locator('#collapse-all').click();
+  await folder.locator(':scope > .tree-item').click();
+  check('Aufgeklappter Ordner steht in der Schlüsseldatei', await until(async () => /"folders":\["Geheimordner"\]/.test(await read(KEYPATH) || '')));
+  check('Ordnername im Browser nicht lesbar gespeichert', await clean());
+  await restart();
+  check('Ordner ist nach dem Neustart aufgeklappt', await until(async () => /open/.test(await folder.getAttribute('class'))));
+  check('Diagnose-Log: Start-Zähler, ohne Namen', await until(async () => {
+    const log = await page.evaluate(() => OR.log.text());
+    return /Start Nr\. \d+/.test(log) && !/Geheim|TresorVault/.test(log);
+  }));
+
+  /* Pfad aus der Verknüpfung */
+  const linked = await context.newPage();
+  linked.on('pageerror', e => errors.push(e.message));
+  await linked.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await linked.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } } });
+    window.showDirectoryPicker = async () => { throw new DOMException('zu', 'AbortError'); };
+  });
+  await linked.goto('https://reader.test/#vault=H:\\Mein%20Vault');
+  await linked.waitForSelector('#path-hint:not([hidden])');
+  await linked.locator('#btn-open').click();
+  check('Pfad aus der Adresse wird beim Öffnen kopiert und aus der Adresse entfernt',
+    await until(async () => (await linked.evaluate(() => window.copied)) === 'H:\\Mein Vault') && !linked.url().includes('vault='));
+  await linked.close();
 
   /* Neustart: aus dem verschlüsselten Speicher, mit den Tabs */
   await page.reload();
@@ -235,7 +263,7 @@ export default async function ({ browser }) {
   await insecure.goto('http://reader.test/');
   await insecure.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
   await insecure.waitForSelector('.note-title');
-  const leftovers = await insecure.evaluate(async () => (await OR.idb.keys()).length + Object.keys(localStorage).filter(k => /tabs|last\./.test(k)).length);
+  const leftovers = await insecure.evaluate(async () => (await OR.idb.keys()).filter(k => k !== 'starts').length + Object.keys(localStorage).filter(k => /tabs|last\./.test(k)).length);
   check('Ohne WebCrypto wird nichts Inhaltsbezogenes gespeichert', leftovers === 0 && await insecure.locator('#key-banner').isHidden());
   await insecure.close();
 
