@@ -21,7 +21,9 @@ export default async function ({ browser }) {
   // Breiter Bildschirm mit beiden Seitenleisten: ein mittelbreites Diagramm ist ganz sichtbar
   await page.setViewportSize({ width: 1920, height: 993 });
   const fork = await page.evaluate(() => { const b = [...document.querySelectorAll('.mermaid-box')][10]; return { scroll: b.scrollWidth > b.clientWidth, w: b.querySelector('svg').getBoundingClientRect().width }; });
-  check(`Verzweigtes Diagramm auf breitem Bildschirm ohne Rollen (${Math.round(fork.w)} px)`, fork.w > 760 && !fork.scroll);
+  const sides = await page.locator('#left').isVisible() && await page.locator('#right').isVisible();
+  // breiter als die frühere Spalte (760 px): dort hätte es rollen müssen
+  check(`Verzweigtes Diagramm auf breitem Bildschirm ohne Rollen (${Math.round(fork.w)} px)`, sides && fork.w > 760 && !fork.scroll);
   await page.setViewportSize({ width: 1400, height: 900 });
   const nodeFill = () => page.locator('.mermaid-box .node rect').first().evaluate(e => getComputedStyle(e).fill);
   const darkFill = await nodeFill();
