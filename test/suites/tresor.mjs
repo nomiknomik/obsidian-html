@@ -18,7 +18,7 @@ export default async function ({ browser }) {
     localStorage.setItem('or.autoUpdate', 'false');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
     const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' ? null : v, k); };
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' || k === 'vaults' ? null : v, k); };
     const vault = async () => (await navigator.storage?.getDirectory()).getDirectoryHandle('TresorVault', { create: true });
     window.showDirectoryPicker = vault;
     // Speichern-Dialog: die nutzende Person bleibt im vorgeschlagenen Ordner, oder (Test) wählt einen anderen
@@ -63,7 +63,7 @@ export default async function ({ browser }) {
     db.close();
     return { keys, text: JSON.stringify([Object.entries(localStorage), keys, values.map(plain), decodeURIComponent(location.href)]) };
   });
-  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle').sort().join();
+  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle' && k !== 'vaults').sort().join();
   const clean = async () => !SECRET.test((await stored()).text);
   const both = 'enc.cache.TresorVault,enc.tabs.TresorVault';
   const becomes = want => until(async () => (await entries()) === want);

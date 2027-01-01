@@ -14,6 +14,18 @@ OR.tresor = (() => {
     catch { return null; }
   };
 
+  /* Kennung der Einträge: der Vault-Name; ein zweiter Ordner mit gleichem Namen bekommt „Name/2“ („/“ kommt in Namen nicht vor).
+     Ohne direkten Ordnerzugriff sind gleichnamige Ordner nicht unterscheidbar. */
+  async function idFor(v) {
+    if (!v.handle?.isSameEntry) return v.name;
+    const list = await OR.idb.get('vaults') || [];
+    const same = list.filter(e => e.handle?.name === v.name);
+    for (const e of same) if (await e.handle.isSameEntry(v.handle)) return e.id;
+    const id = same.length ? `${v.name}/${same.length + 1}` : v.name;
+    await OR.idb.set('vaults', [...list, { id, handle: v.handle }]);
+    return id;
+  }
+
   /* Zugriff auf die Einträge eines Vaults mit dessen Schlüssel; Werte sind JSON-fähig */
   const box = (key, vault) => ({
     set(kind, value) {
@@ -62,9 +74,10 @@ OR.tresor = (() => {
     try { text = await readFile(source(v)); if (text == null) await reachable(v); }
     catch (e) { OR.log.fail('Schlüsseldatei', e); return { state: 'error' }; } // vorübergehend: nichts verwerfen
     const raw = text == null ? null : decode(text);
-    if (!raw) { await forget(v.name); return { state: text == null ? 'missing' : 'invalid' }; }
+    const id = await idFor(v);
+    if (!raw) { await forget(id); return { state: text == null ? 'missing' : 'invalid', id }; }
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return { state: 'ok', box: box(key, v.name) };
+    return { state: 'ok', box: box(key, id), id };
   }
 
   const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));

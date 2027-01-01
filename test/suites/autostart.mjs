@@ -22,6 +22,7 @@ export default async function ({ browser }) {
     };
     const { put, get } = IDBObjectStore.prototype;
     IDBObjectStore.prototype.put = function (v, k) {
+      if (k === 'vaults') return put.call(this, null, k);
       if (k !== 'lastHandle') return put.call(this, v, k);
       localStorage.setItem('remembered', v.name);
       return put.call(this, null, k);

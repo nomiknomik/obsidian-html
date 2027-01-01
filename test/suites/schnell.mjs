@@ -11,7 +11,7 @@ export default async function ({ browser }) {
     localStorage.setItem('or.autoUpdate', 'false');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
     const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' ? null : v, k); };
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' || k === 'vaults' ? null : v, k); };
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('SchnellVault', { create: true });
     // Beim zweiten Öffnen den Ordner erst auflisten, wenn der Test ihn freigibt
     if (sessionStorage.getItem('gate')) {

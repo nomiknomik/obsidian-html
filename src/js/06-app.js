@@ -91,6 +91,7 @@
       const removed = [...old.notes.keys()].filter(p => !fresh.notes.has(p)).length;
       OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
       fresh.tresor = await OR.tresor.open(fresh);
+      fresh.id = fresh.tresor.id || old.id;
       fresh.tresor.box?.set('cache', fresh.record());
       if (app.vault !== old) return; // inzwischen neu geöffnet
       const differs = changed || removed || fresh.files.size !== old.files.size;
@@ -128,9 +129,10 @@
     if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
     v.tresor ||= await OR.tresor.open(v);
+    v.id = v.tresor.id || v.name;
     const stored = !v.fromCache ? await v.tresor.box?.get('cache') : undefined;
     const storedNotes = stored && new Map(stored.notes);
-    const cache = app.vault?.name === v.name ? app.vault.snapshot() : storedNotes;
+    const cache = app.vault?.id === v.id ? app.vault.snapshot() : storedNotes;
     if (!v.fromCache) OR.log.add(`Zwischenspeicher: ${storedNotes?.size ?? 0} Einträge`);
     const t0 = v.started ?? performance.now();
     if (!v.fromCache) await v.load(cache);
@@ -138,7 +140,7 @@
     if (!v.fromCache) OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}, davon Auswerten ${(OR.diag.parseMs / 1000).toFixed(1)} s`);
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     // Tabs: laufende Sitzung, sonst verschlüsselter Speicher, sonst Klartext einer früheren Version
-    const saved = sessions.get(v.name) || await v.tresor.box?.get('tabs') || legacyTabs(v.name);
+    const saved = sessions.get(v.id) || await v.tresor.box?.get('tabs') || legacyTabs(v.name);
     if (v.attempt !== latest) return; // inzwischen wurde etwas anderes geöffnet
     app.vault?.dispose();
     app.vault = v;
@@ -175,8 +177,10 @@
     // zuletzt offene Datei liegt im Anhangsordner: darauf warten
     const wanted = [parseHash()?.path, saved?.last, ...(saved?.tabs || [])];
     if (v.pending && wanted.some(p => p && p !== '#graph' && !v.files.has(p))) await v.pending;
-    app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
-    app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
+    const kept = p => p === '#graph' || v.files.has(p);
+    app.tabs = (saved?.tabs || []).filter(kept).map(path => ({ path }));
+    // gespeicherte Position bezieht sich auf die alte Liste: fehlende Tabs davor abziehen
+    app.tab = Math.min((saved?.tabs || []).slice(0, saved?.active || 0).filter(kept).length, Math.max(0, app.tabs.length - 1));
     const last = app.tabs[app.tab]?.path || saved?.last;
     app.last = saved?.last;
     sortStats(v);
@@ -227,7 +231,7 @@
   };
 
   /* ---------- Tabs und zuletzt geöffnete Notiz: im Arbeitsspeicher, dauerhaft nur verschlüsselt ---------- */
-  const sessions = new Map(); // Vault-Name -> { tabs, active, last }
+  const sessions = new Map(); // Vault-Kennung -> { tabs, active, last }
 
   /* Bis 1.10 lagen Tabs, zuletzt geöffnete Notiz und Schnellstart unverschlüsselt: beim Start löschen, Tabs vorher merken */
   const legacy = new Map();
@@ -378,6 +382,7 @@
 
   async function renderNote(path) {
     const n = app.vault.notes.get(path);
+    if (!n) { view.replaceChildren(el('article', { class: 'note' }, unreadable(path))); return; }
     const art = el('article', { class: 'note' }, el('div', { class: 'note-title', text: n.title }));
     if (n.fm && Object.keys(n.fm).length) art.append(properties(n.fm));
     const body = el('div', { class: 'note-body' });
@@ -386,6 +391,8 @@
     view.replaceChildren(art);
     await post(body, path, 0);
   }
+
+  const unreadable = path => el('span', { class: 'embed-missing' }, OR.icon('warning'), 'Notiz nicht lesbar: ' + path);
 
   const prep = s => s.replace(/[ \t]\^([A-Za-z0-9-]+)[ \t]*$/gm, (_, id) => ` <span class="block-id" data-block="${id}"></span>`);
 
@@ -489,6 +496,7 @@
     } else if (f.kind === 'note') {
       if (depth >= 3) { ph.replaceWith(linkEl({ path: link, sub, alias: OR.stem(p) })); return; }
       const n = app.vault.notes.get(p);
+      if (!n) { ph.replaceWith(unreadable(p)); return; }
       const src = sub ? OR.md.section(n.body, sub) : n.body;
       const box = el('div', { class: 'embed note-embed' }, el('div', { class: 'embed-title' }, el('a', { class: 'internal-link', href: '#', 'data-href': p, 'data-sub': sub, 'data-target': p }, OR.icon('embed'), OR.stem(p) + (sub ? ' › ' + sub : ''))));
       const inner = el('div');
@@ -749,9 +757,10 @@
         !window.showDirectoryPicker && 'Dieser Browser bietet keinen direkten Ordnerzugriff an.'),
       ...section('Im Browser gespeichert',
         'Verschlüsselt (AES-256): Notiztexte, Dateiliste und Lesezeichen (Schnellstart), offene Tabs und zuletzt geöffnete Notiz.',
-        cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n}“`).join(', ')}, verschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
+        cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n.replace(/\/(\d+)$/, ' ($1)')}“`).join(', ')}, verschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
         'Nicht verschlüsselt: Design, Sortierung, Schalter, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
-        handle ? `Ebenfalls nicht verschlüsselt: Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis samt Ordnername, kein Inhalt).` : 'Kein Ordner gemerkt.',
+        'Ebenfalls nicht verschlüsselt: der Vault-Name in den Namen der gespeicherten Einträge.',
+        handle ? `Ebenfalls nicht verschlüsselt: Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis samt Ordnername, kein Inhalt) und je geöffnetem Vault ein solcher Verweis, um gleichnamige Ordner zu unterscheiden.` : 'Kein Ordner gemerkt.',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Schlüssel',
@@ -951,8 +960,8 @@
   }
   function saveTabs() {
     if (!app.vault) return;
-    const state = { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab, last: app.last };
-    sessions.set(app.vault.name, state);
+    const state = { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tabs.slice(0, app.tab).filter(t => t.path).length, last: app.last };
+    sessions.set(app.vault.id, state);
     app.vault.tresor.box?.set('tabs', state);
   }
   function setTabPath(path) {

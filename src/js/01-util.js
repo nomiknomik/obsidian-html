@@ -102,12 +102,12 @@ OR.idb = {
     catch (e) { OR.log.fail('Speichern', e); }
   },
   async keys() {
-    try { const db = await this.db(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-    catch { return []; }
+    try { return await OR.within(this.db().then(db => new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })), OR.limits.db); }
+    catch (e) { OR.log.fail('Zwischenspeicher', e); return []; }
   },
   async del(k) {
-    try { const db = await this.db(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
-    catch { /* ignorieren */ }
+    try { await OR.within(this.db().then(db => new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); })), OR.limits.db); }
+    catch (e) { OR.log.fail('Löschen', e); }
   },
   async delPrefix(prefix) {
     try { const db = await this.db(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(IDBKeyRange.bound(prefix, prefix + '\uffff')); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
