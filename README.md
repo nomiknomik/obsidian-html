@@ -16,7 +16,7 @@ Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Fi
 **Suche (wie Obsidian):** `wort1 wort2`, `a OR b`, `-ausschluss`, `"phrase"`, `(gruppen)`, `/regex/`, `file:` `path:` `content:` `tag:`/`#tag` `line:` `block:` `section:` `task:` `task-todo:` `task-done:` `match-case:` `ignore-case:`, `[eigenschaft]`, `[eigenschaft:wert]` – Umlaute egal; findet exakt nichts, werden Tippfehler toleriert.
 
 ## Funktionen
-Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Mermaid-Diagramme (hell/dunkel passend, offline), Fußnoten, Block-Referenzen, Sortierung, Dark/Light.
+Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt), Callouts (einklappbar), Tags, Frontmatter-Eigenschaften, Highlights, Kommentare, Tabellen, Aufgaben, Gliederung, Rückverweise, lokaler + globaler Graph, Tabs, Lesezeichen aus Obsidian, Formeln (KaTeX), Mermaid-Diagramme (hell/dunkel passend, offline), Fußnoten, Block-Referenzen, Sortierung (Name, Erstellt, Geändert, Größe; „Erstellt“ nimmt die Property `created` der Notiz, ohne sie und bei Anhängen ans Ende), Dark/Light.
 
 ## Datenschutz & Sicherheit
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash (kein `unsafe-eval`), `connect-src 'self'` + Update-Host (nur `version.json`).
