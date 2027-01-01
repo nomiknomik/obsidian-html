@@ -1,5 +1,5 @@
 /* Diagnose: Zeitlimits und ein kopierbares Log. Das Log enthält nur Zahlen, Zeiten und Fehlerarten, nie Namen oder Inhalte. */
-OR.limits = { fs: 20000, db: 8000 }; // ms je Datei-/Ordnerzugriff bzw. Zwischenspeicher-Zugriff
+OR.limits = { fs: 20000, db: 8000, resync: 20000, resyncIdle: 300000 }; // ms je Datei-/Ordnerzugriff bzw. Zwischenspeicher-Zugriff
 
 OR.within = (promise, ms) => new Promise((res, rej) => {
   const t = setTimeout(() => rej(Object.assign(new Error('Zeitlimit'), { name: 'Zeitüberschreitung' })), ms);
