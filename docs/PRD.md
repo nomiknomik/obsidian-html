@@ -54,6 +54,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 - V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
 - V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
 - V1.4 ✅: Suche mit vollständiger Obsidian-Syntax (Operatoren, OR, Klammern, Regex, Eigenschaften), automatische Hintergrund-Updates, transparentes App-Symbol, schnelleres Laden (paralleles Einlesen, Suchindex im Leerlauf; 3.000 Notizen ≈ 1,5 s), unlesbare Dateien werden übersprungen.
+- V1.9: Anhangsordner aus `.obsidian/app.json` wird erst nach der ersten Anzeige durchsucht; Datum/Größe der Anhänge blockieren den Start nicht mehr; angezeigte Einlesezeit enthält das Durchsuchen der Ordner.
 - V1.5 ✅: Designsystem mit Tokens und eigenem Icon-Set (44 Icons, Inline-SVG), keine Emojis mehr in der UI – siehe docs/DESIGN.md.
 - V1.7 ✅: Mermaid-Diagramme wieder dabei (hebt die Entscheidung aus V1.2 auf); mermaid 13.0.0 ist in die HTML-Datei eingebaut und wird erst beim ersten Diagramm ausgeführt. Dateigröße ca. 3,5 MB (vorher ca. 0,85 MB).
 - V1.x: Dataview-Grundfunktionen (Tabellen/Listen), Canvas-Anzeige, Druck/PDF-Export einer Notiz.

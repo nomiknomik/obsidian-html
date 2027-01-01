@@ -23,6 +23,7 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
 - Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
 - Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (localStorage: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, je Vault zuletzt geöffnete Notiz und offene Tabs als Pfade, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`); IndexedDB: Ordner-Handle) – außer du schaltest **Schnellstart** ein: dann liegen die Notiztexte unverschlüsselt in IndexedDB auf diesem Gerät, und nur geänderte Dateien (Datum/Größe) werden neu gelesen. Ausschalten löscht den Zwischenspeicher. „Neu einlesen“ liest immer nur Geändertes.
+- Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json` und `starred.json`. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
 ## Updates
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).

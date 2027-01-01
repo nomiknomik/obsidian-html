@@ -63,6 +63,13 @@ OR.Vault = class {
   static async fromHandle(dir, progress) {
     const v = new OR.Vault(dir.name);
     v.handle = dir;
+    // Fester Anhangsordner aus den Obsidian-Einstellungen: wird erst nach der ersten Anzeige durchsucht
+    let later = '';
+    try {
+      const app = await (await (await dir.getDirectoryHandle('.obsidian')).getFileHandle('app.json')).getFile();
+      const p = JSON.parse(await app.text()).attachmentFolderPath || '';
+      if (!p.startsWith('.')) later = p.replace(/^\/+|\/+$/g, ''); // "./…" = neben der Notiz, kein fester Ordner
+    } catch { /* keine Einstellung */ }
     const walk = async (h, prefix) => {
       const subdirs = [];
       for await (const [name, child] of h.entries()) {
@@ -73,7 +80,8 @@ OR.Vault = class {
         }
         if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
         const p = prefix ? prefix + '/' + name : name;
-        if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
+        if (child.kind === 'directory' && p === later && !v.rest) v.rest = () => walk(child, p);
+        else if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
         else { v.add(p, () => child.getFile()); if (progress && v.files.size % 500 === 0) progress(`${v.files.size} Dateien gefunden …`); }
       }
       await Promise.all(subdirs);
@@ -104,10 +112,26 @@ OR.Vault = class {
 
   /* cache: früherer snapshot(); unveränderte Dateien (Datum + Größe) werden nicht erneut gelesen */
   async load(progress, cache) {
-    const notes = [...this.files.values()].filter(f => f.kind === 'note');
-    let done = 0;
     this.failed = [];
     this.reused = 0;
+    await this.readNotes([...this.files.values()].filter(f => f.kind === 'note'), progress, cache);
+    for (const cfg of ['bookmarks.json', 'starred.json']) {
+      const get = this.config.get(cfg);
+      if (!get || this.bookmarks.length) continue;
+      try { this.bookmarks = JSON.parse(await (await get()).text()).items || []; } catch { /* ungültig */ }
+    }
+    this.buildLinks();
+  }
+
+  /* zurückgestellten Anhangsordner durchsuchen (auch Notizen darin lesen) */
+  async loadRest(cache) {
+    try { await this.rest(); } catch (e) { console.warn('Anhangsordner nicht lesbar:', e); }
+    await this.readNotes([...this.files.values()].filter(f => f.kind === 'note' && !this.notes.has(f.path) && !this.failed.includes(f.path)), null, cache);
+    this.buildLinks();
+  }
+
+  async readNotes(notes, progress, cache) {
+    let done = 0;
     const work = async f => {
       try {
         const file = await f.getFile();
@@ -125,12 +149,6 @@ OR.Vault = class {
     let next = 0;
     const reader = async () => { while (next < notes.length) await work(notes[next++]); };
     await Promise.all(Array.from({ length: Math.min(64, notes.length) }, reader));
-    for (const cfg of ['bookmarks.json', 'starred.json']) {
-      const get = this.config.get(cfg);
-      if (!get || this.bookmarks.length) continue;
-      try { this.bookmarks = JSON.parse(await (await get()).text()).items || []; } catch { /* ungültig */ }
-    }
-    this.buildLinks();
   }
 
   parseNote(path, text) {
