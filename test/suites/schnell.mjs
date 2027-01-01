@@ -29,10 +29,15 @@ export default async function ({ browser }) {
   await write('obsidian-reader-schluessel.txt', Buffer.alloc(32, 1).toString('base64'));
   await write('index.md', 'Alter Stand [[b]]');
   await write('b.md', 'B');
+  // Anhänge: Name A–Z ist das Gegenteil von „neu → alt“
+  await write('alt.png', 'x');
+  await new Promise(r => setTimeout(r, 20)); // Dateidatum muss sich unterscheiden
+  await write('neu.png', 'x');
+  await page.evaluate(() => localStorage.setItem('or.sort.tree', '"mtime-desc"'));
   await page.locator('#btn-open').click();
   await page.waitForSelector('.note-title');
   const cached = () => page.evaluate(async () => (await (await OR.tresor.open({ name: 'SchnellVault', handle: await window.showDirectoryPicker() })).box.get('cache'))?.files?.length);
-  check('Zwischenspeicher enthält die Dateiliste', await until(async () => (await cached()) === 2));
+  check('Zwischenspeicher enthält die Dateiliste', await until(async () => (await cached()) === 4));
   await write('index.md', 'Neuer Stand [[b]]');
   await write('c.md', 'C');
   await page.evaluate(() => sessionStorage.setItem('gate', '1'));
@@ -45,7 +50,9 @@ export default async function ({ browser }) {
   check('Nach dem Abgleich ist die offene Notiz aktuell', true);
   check('Abgleich zählt Änderungen', await until(async () => (await status()).includes('2 geändert, 0 entfernt')));
   check('Neue Notiz im Dateibaum', await page.locator('#tree .tree-item', { hasText: 'c' }).count() === 1);
-  check('Zwischenspeicher aktualisiert', await until(async () => (await cached()) === 3));
+  const order = () => page.$$eval('#tree > .tree-item', els => els.map(e => e.dataset.path).join());
+  check('Nach dem Abgleich bleibt „Geändert neu → alt“ auch für Anhänge richtig', await until(async () => (await order()) === 'c.md,index.md,neu.png,alt.png,b.md'));
+  check('Zwischenspeicher aktualisiert', await until(async () => (await cached()) === 5));
   check('Keine Fehler: ' + (errors.join(' | ') || 'keine'), errors.length === 0);
   await page.close();
 }

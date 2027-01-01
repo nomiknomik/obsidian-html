@@ -92,7 +92,7 @@
       app.vault = fresh;
       offerKey();
       app.search = new OR.Search(fresh);
-      renderTree(); renderBookmarks();
+      renderTree(); renderBookmarks(); sortStats(fresh);
       const cur = app.current;
       if (cur && fresh.files.has(cur)) {
         revealInTree(cur);
@@ -110,6 +110,12 @@
       OR.log.fail('Abgleich', e);
       $('#st-left').textContent = `Abgleich fehlgeschlagen (${e.name}). Angezeigt wird der zwischengespeicherte Stand.`;
     }
+  }
+
+  // Datum/Größe der Anhänge (nur für diese Sortierungen) nicht abwarten
+  function sortStats(v) {
+    if (!/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) return;
+    v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
   }
 
   async function finish(v, done) {
@@ -139,11 +145,6 @@
         (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') +
         (v.fromCache ? ` · aus dem Zwischenspeicher in ${secs} s · gleiche mit dem Ordner ab …` : ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : ''));
     };
-    // Datum/Größe der Anhänge (nur für diese Sortierungen) nicht abwarten
-    const sortStats = () => {
-      if (!/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) return;
-      v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
-    };
     const saveCache = () => {
       if (v.fromCache || !cacheOn() || !v.tresor.box) return;
       if (stored?.files?.length !== v.files.size || storedNotes.size !== v.notes.size || v.reused !== v.notes.size) v.tresor.box.set('cache', v.record());
@@ -155,7 +156,7 @@
         saveCache();
         if (app.vault !== v) return;
         app.search = new OR.Search(v);
-        showCounts(); renderTree(); renderBookmarks(); sortStats();
+        showCounts(); renderTree(); renderBookmarks(); sortStats(v);
         if (app.current && v.files.has(app.current)) { revealInTree(app.current); updateSidebar(app.current); }
       });
     } else saveCache();
@@ -171,7 +172,7 @@
     app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
     const last = app.tabs[app.tab]?.path || saved?.last;
     app.last = saved?.last;
-    sortStats();
+    sortStats(v);
     const fromHash = parseHash();
     if (!app.tabs.length) app.tabs = [{ path: null }];
     renderTabs();
