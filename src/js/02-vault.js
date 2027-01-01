@@ -18,6 +18,16 @@ OR.parseFrontmatter = text => {
   }
   return { fm, body: text.slice(m[0].length), raw: m[1] };
 };
+/* Property „created“ -> Zeitstempel; 2024-03-05[ 14:30[:00][Z|+01:00]] oder 05.03.2024[ 14:30], ohne Zone = Ortszeit */
+OR.parseDate = v => {
+  const s = String(v ?? '').trim();
+  if (/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/.test(s)) return Date.parse(s.replace(' ', 'T')) || null;
+  let m = /^(\d{4})-(\d\d?)-(\d\d?)(?:[T ](\d\d?):(\d\d)(?::(\d\d))?)?/.exec(s), y, mo, d;
+  if (m) [, y, mo, d] = m;
+  else if ((m = /^(\d\d?)\.(\d\d?)\.(\d{4})(?:,? (\d\d?):(\d\d)(?::(\d\d))?)?/.exec(s))) [, d, mo, y] = m;
+  else return null;
+  return new Date(y, mo - 1, d, m[4] || 0, m[5] || 0, m[6] || 0).getTime();
+};
 OR.yamlScalar = s => s.replace(/^(["'])(.*)\1$/, '$2');
 
 OR.asList = v => v == null || v === '' ? [] : (Array.isArray(v) ? v : String(v).split(/[,\s]+/)).map(String).filter(Boolean);
@@ -212,6 +222,9 @@ OR.Vault = class {
     const headings = [];
     for (const m of clean.matchAll(/^(#{1,6})[ \t]+(.+?)[ \t#]*$/gm)) headings.push({ level: m[1].length, text: m[2].trim() });
     const aliases = OR.asList(fm?.aliases ?? fm?.alias);
+    const key = fm && Object.keys(fm).find(k => k.toLowerCase() === 'created');
+    const file = this.files.get(path);
+    if (file) file.created = key ? OR.parseDate(fm[key]) : null;
     return { path, text, body, fm, links, tags: [...tags], headings, aliases, title: OR.stem(path), out: new Set() };
   }
 

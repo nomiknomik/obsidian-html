@@ -56,6 +56,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 - V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
 - V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
 - V1.4 ✅: Suche mit vollständiger Obsidian-Syntax (Operatoren, OR, Klammern, Regex, Eigenschaften), automatische Hintergrund-Updates, transparentes App-Symbol, schnelleres Laden (paralleles Einlesen, Suchindex im Leerlauf; 3.000 Notizen ≈ 1,5 s), unlesbare Dateien werden übersprungen.
+- V1.15: Sortierung „Erstellt“ in Dateibaum und Suche nach der Property `created` (`2024-03-05`, `2024-03-05T14:30` oder `05.03.2024`); ohne Datum ans Ende.
 - V1.13.1: „Geändert neu → alt“ stimmt auch nach dem Abgleich im Hintergrund für Anhänge.
 - V1.13: Schlüsseldatei liegt im Ordner `.obsidian` des Vaults.
 - V1.14: Letzter Vault öffnet sich beim Start selbst, Schnellstart ohne Schalter.

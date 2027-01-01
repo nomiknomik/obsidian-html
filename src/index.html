@@ -31,6 +31,7 @@
     <section id="pane-files" class="pane active">
       <div class="pane-title"><span class="vault-title"><i data-icon="folder"></i><span id="vault-name">Kein Vault</span></span><span class="pane-tools"><select id="tree-sort" title="Sortierung">
           <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+          <option value="created-desc">Erstellt (neu → alt)</option><option value="created-asc">Erstellt (alt → neu)</option>
           <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
           <option value="size-desc">Größe (groß → klein)</option>
         </select><button id="collapse-all" class="icon-btn" title="Alle einklappen"><i data-icon="collapse"></i></button></span></div>
@@ -58,6 +59,7 @@
       </details>
       <div class="search-bar"><div id="search-info" class="muted"></div><select id="search-sort" title="Sortierung der Treffer">
         <option value="score">Relevanz</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+        <option value="created-desc">Erstellt (neu → alt)</option><option value="created-asc">Erstellt (alt → neu)</option>
         <option value="mtime-desc">Geändert (neu → alt)</option><option value="mtime-asc">Geändert (alt → neu)</option>
       </select></div>
       <div id="search-results"></div>

@@ -67,11 +67,20 @@ OR.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTi
 
 OR.collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
-/* Vergleichsfunktion für Sortiermodi: name-asc|name-desc|mtime-desc|mtime-asc|size-desc */
+/* Vergleichsfunktion für Sortiermodi: name-asc|name-desc|created-desc|created-asc|mtime-desc|mtime-asc|size-desc
+   „Erstellt“: Dateien ohne Datum stehen in beiden Richtungen am Ende, nach Name */
 OR.sorter = (mode, nameOf, fileOf = x => x) => {
   const byName = (a, b) => OR.collator.compare(nameOf(a), nameOf(b));
   switch (mode) {
     case 'name-desc': return (a, b) => byName(b, a);
+    case 'created-desc':
+    case 'created-asc': {
+      const dir = mode === 'created-asc' ? 1 : -1;
+      return (a, b) => {
+        const x = fileOf(a).created, y = fileOf(b).created;
+        return (x == null) - (y == null) || (x != null && y != null && (x - y) * dir) || byName(a, b);
+      };
+    }
     case 'mtime-desc': return (a, b) => (fileOf(b).mtime || 0) - (fileOf(a).mtime || 0) || byName(a, b);
     case 'mtime-asc': return (a, b) => (fileOf(a).mtime || 0) - (fileOf(b).mtime || 0) || byName(a, b);
     case 'size-desc': return (a, b) => (fileOf(b).size || 0) - (fileOf(a).size || 0) || byName(a, b);
