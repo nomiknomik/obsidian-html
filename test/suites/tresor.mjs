@@ -117,6 +117,20 @@ export default async function ({ browser }) {
   check('„Wo liegen meine Daten?“ nennt Verschlüsselung, Ausnahmen, Schlüsselort', ['Verschlüsselt', 'Nicht verschlüsselt', KEYFILE, 'Browserverlauf'].every(s => storage.includes(s)));
   await page.locator('#storage [data-close]').click();
 
+  /* Einstellungen: in der Schlüsseldatei, gelten auch ohne Browser-Speicher (anderer Rechner) */
+  const keyBefore = (await read(KEYPATH)).split('\n')[0];
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.locator('#ribbon [data-act=theme]').click();
+  await page.selectOption('#tree-sort', 'name-desc');
+  check('Einstellungen stehen hinter dem unveränderten Schlüssel', await until(async () => {
+    const [key, json] = (await read(KEYPATH) || '').split('\n');
+    return key === keyBefore && /"theme":"light"/.test(json) && /"sortTree":"name-desc"/.test(json);
+  }));
+  await page.evaluate(() => { localStorage.removeItem('or.theme'); localStorage.removeItem('or.sort.tree'); });
+  await restart();
+  check('Ohne Browser-Speicher gelten die Einstellungen aus der Datei', await until(async () => (await theme()) === 'light' && (await page.locator('#tree-sort').inputValue()) === 'name-desc'));
+  check('Mit Einstellungen in der Datei: Speicher bleibt lesbar', await becomes(both) && await banner.isHidden());
+
   /* Neustart: aus dem verschlüsselten Speicher, mit den Tabs */
   await page.reload();
   await page.locator('#btn-open').click();
@@ -162,7 +176,7 @@ export default async function ({ browser }) {
   const other = Buffer.alloc(32, 9).toString('base64');
   await write(KEYPATH, other); // z. B. von einem anderen Rechner angelegt, während die App offen ist
   await create();
-  check('Vorhandene Schlüsseldatei wird verwendet, ohne Speichern-Dialog', await becomes(both) && (await read(KEYPATH)) === other && !(await page.evaluate(() => window.saveDialogs)));
+  check('Vorhandene Schlüsseldatei wird verwendet, ohne Speichern-Dialog', await becomes(both) && (await read(KEYPATH)).split('\n')[0] === other && !(await page.evaluate(() => window.saveDialogs)));
   await remove(KEYPATH);
   await restart();
   await page.evaluate(() => { window.saveElsewhere = true; });

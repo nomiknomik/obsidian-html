@@ -1,4 +1,5 @@
 /* Tresor: Schlüsseldatei im Vault, AES-256-GCM. Nur hierüber werden inhaltsbezogene Daten gespeichert.
+   Zeile 1 der Datei ist der Schlüssel, Zeile 2 (optional) die Einstellungen als JSON, gültig auf allen Rechnern.
    Der Schlüssel liegt nur in der Datei im Vault und als nicht exportierbarer Schlüssel im Arbeitsspeicher. */
 OR.tresor = (() => {
   const FILE = 'obsidian-reader-schluessel.txt';
@@ -9,8 +10,13 @@ OR.tresor = (() => {
   const available = () => !!window.crypto?.subtle;
   const entry = (kind, vault) => `enc.${kind}.${vault}`;
 
+  const keyLine = text => text.trim().split(/\r?\n/)[0];
+  const settingsIn = text => {
+    try { return JSON.parse(text.trim().split(/\r?\n/).slice(1).join('\n')) || null; }
+    catch { return null; }
+  };
   const decode = text => {
-    try { const raw = Uint8Array.from(atob(text.trim()), c => c.charCodeAt(0)); return raw.length === 32 ? raw : null; }
+    try { const raw = Uint8Array.from(atob(keyLine(text)), c => c.charCodeAt(0)); return raw.length === 32 ? raw : null; }
     catch { return null; }
   };
 
@@ -60,12 +66,31 @@ OR.tresor = (() => {
   };
   /* Ein getrenntes Netzlaufwerk meldet auch „nicht gefunden“: gelöscht ist die Datei nur, wenn der Vault selbst lesbar ist */
   const reachable = async v => { if (v.handle) await OR.within(v.handle.entries().next(), OR.limits.fs); };
-  const fileIn = async dir => (await dir.getFileHandle(FILE)).getFile();
-  const source = v => v.handle ? async () => {
-    try { return await fileIn(await v.handle.getDirectoryHandle(DIR)); }
+  const handleOf = async v => {
+    try { return await (await v.handle.getDirectoryHandle(DIR)).getFileHandle(FILE); }
     catch (e) { if (e.name !== 'NotFoundError') throw e; }
-    return fileIn(v.handle);
-  } : v.keyFile;
+    return v.handle.getFileHandle(FILE);
+  };
+  const source = v => v.handle ? async () => (await handleOf(v)).getFile() : v.keyFile;
+
+  /* Einstellungen hinter den Schlüssel schreiben. Schreibrecht gibt es nur für diese eine Datei; der Browser
+     fragt beim ersten Mal nach (braucht einen Klick). createWritable ersetzt die Datei erst beim Schließen.
+     Ergebnis: true gespeichert, false nicht erlaubt oder fehlgeschlagen */
+  let declined = false;
+  const writer = file => file?.createWritable && (async settings => {
+    if (declined) return false;
+    try {
+      if (await file.requestPermission?.({ mode: 'readwrite' }) === 'denied') { declined = true; return false; }
+      return await (queue = queue.then(async () => {
+        const key = keyLine(await OR.within(file.getFile().then(f => f.text()), OR.limits.fs));
+        if (!decode(key)) return false; // nie eine Datei überschreiben, die kein Schlüssel (mehr) ist
+        const w = await file.createWritable();
+        await w.write(`${key}\n${JSON.stringify(settings)}\n`);
+        await w.close();
+        return true;
+      }).catch(e => { OR.log.fail('Einstellungen speichern', e); return false; }));
+    } catch (e) { OR.log.fail('Einstellungen speichern', e); return false; }
+  });
 
   /* Schlüssel aus dem Vault laden → { state: 'ok' | 'missing' | 'invalid' | 'error' | 'unsupported', box } */
   async function open(v) {
@@ -77,7 +102,9 @@ OR.tresor = (() => {
     const id = await idFor(v);
     if (!raw) { await forget(id); return { state: text == null ? 'missing' : 'invalid', id }; }
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return { state: 'ok', box: box(key, id), id };
+    // Datei-Verweis schon jetzt holen: beim Speichern muss die Nachfrage direkt auf den Klick folgen
+    const save = v.handle ? writer(await handleOf(v).catch(() => null)) : null;
+    return { state: 'ok', box: box(key, id), id, settings: settingsIn(text), save };
   }
 
   const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
