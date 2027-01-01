@@ -52,6 +52,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 5. Automatisierter Smoke-Test (Playwright) ohne Netzwerk-Requests grün. ✅
 
 ## 8. Roadmap
+- V1.15.4: Abgleich mit dem Ordner auch bei offener App (Rückkehr zum Fenster, sonst alle 5 Minuten).
 - V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.
 - V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
 - V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.

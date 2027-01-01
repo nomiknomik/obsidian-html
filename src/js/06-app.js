@@ -31,6 +31,7 @@
   }
 
   let latest = 0; // nur das zuletzt begonnene Öffnen darf die Anzeige übernehmen
+  let busy = 0; // laufende Einlesevorgänge
 
   /* Einlesen mit laufender Anzeige; alle 5 s ein Zwischenstand ins Log */
   async function loading(mode, job) {
@@ -44,6 +45,7 @@
       status(`Lese … ${state()} · ${Math.round((performance.now() - started) / 1000)} s`);
       if (++ticks % 5 === 0) OR.log.add('läuft: ' + state());
     }, 1000);
+    busy++;
     try { await job(started, () => clearInterval(timer)); }
     catch (e) {
       console.warn(e);
@@ -51,7 +53,7 @@
       OR.log.fail('Einlesen', e);
       status(`Einlesen abgebrochen (${e.name}). Bitte das Diagnose-Log kopieren.`);
     }
-    finally { clearInterval(timer); }
+    finally { clearInterval(timer); busy--; syncedAt = Date.now(); }
   }
 
   const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
@@ -68,7 +70,7 @@
       OR.log.add(`Aus Zwischenspeicher: ${quick.notes.size} Notizen, ${quick.files.size} Dateien`);
       await remember();
       await finish(quick, done);
-      await verify(quick, h);
+      await sync(quick, h, true);
       return;
     }
     const v = await OR.Vault.fromHandle(h);
@@ -79,45 +81,98 @@
     await finish(v, done);
   });
 
-  async function verify(old, h) {
+  /* Abgleich mit dem Ordner: nach dem Schnellstart (initial) und bei offener App.
+   * Ändert sich nichts, bleibt die Anzeige unberührt. */
+  let syncing = false, syncedAt = 0;
+  async function sync(old, h, initial = false) {
     const started = performance.now();
     const secs = () => ((performance.now() - started) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    const folderErrors = () => Object.entries(OR.log.counts).reduce((n, [k, c]) => n + (k.includes('Ordner') ? c : 0), 0);
+    syncing = true;
     try {
+      const before = folderErrors();
       const fresh = await OR.Vault.fromHandle(h);
       const cache = old.snapshot();
       await fresh.load(cache);
       if (fresh.rest) await fresh.loadRest(cache);
-      const changed = fresh.notes.size - fresh.reused;
-      const removed = [...old.notes.keys()].filter(p => !fresh.notes.has(p)).length;
-      OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
+      // Unvollständig gelesen (z. B. Netzlaufwerk kurz weg): nichts als gelöscht werten
+      if (folderErrors() > before || (!fresh.files.size && old.files.size)) throw Object.assign(new Error('unvollständig'), { name: 'Ordner nicht vollständig lesbar' });
+      for (const p of fresh.failed) { // gerade nicht lesbar: bisherigen Stand behalten
+        const note = old.notes.get(p);
+        if (!note) continue;
+        fresh.notes.set(p, note);
+        Object.assign(fresh.files.get(p), { mtime: old.files.get(p).mtime, size: old.files.get(p).size });
+      }
+      if (fresh.failed.length) fresh.buildLinks();
+      const changed = [...fresh.notes].filter(([p, n]) => old.notes.get(p)?.text !== n.text).length;
+      const removed = [...old.files.keys()].filter(p => !fresh.files.has(p)).length;
+      const differs = changed || removed || fresh.files.size !== old.files.size || JSON.stringify(fresh.bookmarks) !== JSON.stringify(old.bookmarks);
+      if (initial || differs) OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
+      if (app.vault !== old || (!initial && !differs)) return; // inzwischen neu geöffnet bzw. nichts zu tun
       fresh.tresor = await OR.tresor.open(fresh);
       fresh.id = fresh.tresor.id || old.id;
+      await adopt(old, fresh, differs);
       fresh.tresor.box?.set('cache', fresh.record());
-      if (app.vault !== old) return; // inzwischen neu geöffnet
-      const differs = changed || removed || fresh.files.size !== old.files.size;
-      if (differs) old.dispose(); else fresh.blobs = old.blobs;
-      app.vault = fresh;
-      offerKey();
-      app.search = new OR.Search(fresh);
-      renderTree(); renderBookmarks(); sortStats(fresh);
-      const cur = app.current;
-      if (cur && fresh.files.has(cur)) {
-        revealInTree(cur);
-        if (differs && view.querySelector('.note,.viewer')) {
-          const top = view.scrollTop;
-          app.current = null;
-          await show(cur);
-          view.scrollTop = top;
-        } else updateSidebar(cur);
-      }
       $('#st-left').textContent = `${fresh.notes.size} Notizen · ${fresh.files.size - fresh.notes.size - fresh.failed.length} Anhänge · ${fresh.unresolved} offene Links` +
         (fresh.failed.length ? ` · ${fresh.failed.length} nicht lesbar` : '') + ` · abgeglichen in ${secs()} s: ${changed} geändert, ${removed} entfernt`;
     } catch (e) {
       console.warn(e);
       OR.log.fail('Abgleich', e);
-      $('#st-left').textContent = `Abgleich fehlgeschlagen (${e.name}). Angezeigt wird der zwischengespeicherte Stand.`;
+      if (app.vault === old) $('#st-left').textContent = `Abgleich fehlgeschlagen (${e.name}). Angezeigt wird der bisherige Stand.`;
+    } finally {
+      syncing = false;
+      syncedAt = Date.now();
     }
   }
+
+  /* Abgeglichenen Stand übernehmen: Gelöschtes aus Tabs, Baum, Suche und Ansicht entfernen */
+  async function adopt(old, fresh, differs) {
+    const cur = app.current, top = view.scrollTop, treeTop = $('#tree').scrollTop;
+    const isNote = !!view.querySelector('.note'), isGraph = !!view.querySelector('.graph-view');
+    // Eine Notiz wird neu aufgebaut; ein offenes Bild/PDF behält seine Adresse
+    if (differs && isNote) old.dispose();
+    else for (const [p, url] of old.blobs) if (fresh.files.has(p)) fresh.blobs.set(p, url);
+    app.vault = fresh;
+    offerKey();
+    app.search = new OR.Search(fresh);
+    const kept = t => !t.path || t.path === '#graph' || fresh.files.has(t.path);
+    const index = app.tabs.slice(0, app.tab).filter(kept).length;
+    app.tabs = app.tabs.filter(kept);
+    if (!app.tabs.length) app.tabs = [{ path: null }];
+    app.tab = Math.min(index, app.tabs.length - 1);
+    if (app.last && !fresh.files.has(app.last)) app.last = undefined;
+    renderTree(); renderBookmarks(); sortStats(fresh);
+    renderTabs(); saveTabs();
+    runSearch();
+    if (isGraph) showGraph();
+    else if (cur && fresh.files.has(cur)) {
+      revealInTree(cur);
+      if (differs && isNote) {
+        app.current = null;
+        await show(cur);
+        view.scrollTop = top;
+      } else updateSidebar(cur);
+      $('#tree').scrollTop = treeTop;
+    } else if (cur) { // die angezeigte Datei wurde gelöscht
+      app.current = null;
+      const next = app.tabs[app.tab].path || [...fresh.notes.keys()].find(p => /^(readme|index|start|home|welcome|willkommen)\.md$/i.test(p)) || [...fresh.notes.keys()].sort(OR.collator.compare)[0];
+      if (next === '#graph' || !next) showGraph(); else go(next);
+    }
+  }
+
+  /* Bei offener App abgleichen: beim Zurückkehren zum Fenster und sonst alle 5 Minuten */
+  async function resync(minAge) {
+    const v = app.vault;
+    if (!v?.handle || v.pending || syncing || busy || document.hidden || Date.now() - syncedAt < minAge) return;
+    syncedAt = Date.now();
+    if (await v.handle.queryPermission?.({ mode: 'read' }).catch(() => 'denied') === 'denied') return;
+    if (syncing || busy || app.vault !== v) return;
+    Object.assign(OR.diag, { files: 0, dirs: 0, open: 0, read: 0, total: 0 });
+    await sync(v, v.handle);
+  }
+  window.addEventListener('focus', () => resync(OR.limits.resync));
+  document.addEventListener('visibilitychange', () => resync(OR.limits.resync));
+  setInterval(() => resync(OR.limits.resyncIdle), 30000);
 
   // Datum/Größe der Anhänge (nur für diese Sortierungen) nicht abwarten
   function sortStats(v) {

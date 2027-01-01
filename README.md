@@ -27,6 +27,7 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Alles, was die App über den Inhalt eines Vaults auf dem Gerät speichert, ist mit AES-256-GCM verschlüsselt: Schnellstart (Notiztexte, Dateiliste, Lesezeichen), offene Tabs, zuletzt geöffnete Notiz. In der Adresse und damit im Browser-Verlauf steht nur eine Nummer.
 - Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name, je geöffnetem Vault ein Ordner-Verweis (unterscheidet gleichnamige Ordner) und der Vault-Name in den Eintragsnamen.
 - **Schnellstart** ist immer an (mit Schlüsseldatei): Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. „Neu einlesen“ liest immer nur Geändertes.
+- **Abgleich bei offener App:** beim Zurückkehren zum Fenster und sonst alle 5 Minuten. Gelöschtes verschwindet aus Anzeige, Tabs, Baum und Suche (nicht im Kompatibilitätsmodus; dort „Neu einlesen“).
 
 - Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json`, `starred.json` und die Schlüsseldatei. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
