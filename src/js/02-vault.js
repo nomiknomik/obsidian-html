@@ -122,6 +122,31 @@ OR.Vault = class {
     return new Map([...this.notes].map(([p, n]) => { const f = this.files.get(p); return [p, [f.mtime, f.size, n.text]]; }));
   }
 
+  /* Inhalt des Schnellstart-Zwischenspeichers */
+  record() {
+    return { files: [...this.files.values()].map(f => [f.path, f.mtime, f.size]), notes: this.snapshot(), bookmarks: this.bookmarks };
+  }
+
+  /* Vault nur aus dem Zwischenspeicher: kein Dateizugriff, Anhänge werden erst beim Anzeigen geholt */
+  static fromCache(dir, record) {
+    const v = new OR.Vault(dir.name);
+    v.handle = dir;
+    v.fromCache = true;
+    const getter = path => async () => {
+      const parts = path.split('/'), name = parts.pop();
+      let d = dir;
+      for (const p of parts) d = await d.getDirectoryHandle(p);
+      return (await d.getFileHandle(name)).getFile();
+    };
+    for (const [path, mtime, size] of record.files) { v.add(path, getter(path)); Object.assign(v.files.get(path), { mtime, size }); }
+    for (const [path, [, , text]] of record.notes) v.notes.set(path, v.parseNote(path, text));
+    v.failed = [];
+    v.reused = 0;
+    v.bookmarks = record.bookmarks || [];
+    v.buildLinks();
+    return v;
+  }
+
   /* cache: früherer snapshot(); unveränderte Dateien (Datum + Größe) werden nicht erneut gelesen */
   async load(cache) {
     this.failed = [];
@@ -143,14 +168,17 @@ OR.Vault = class {
   }
 
   async readNotes(notes, cache) {
-    OR.diag.total = notes.length; OR.diag.read = 0;
+    OR.diag.total = notes.length; OR.diag.read = 0; OR.diag.parseMs = 0;
     const work = async f => {
       try {
         const file = await OR.within(f.getFile(), OR.limits.fs);
         f.mtime = file.lastModified; f.size = file.size;
         const old = cache?.get(f.path);
         const same = !!old && old[0] === file.lastModified && old[1] === file.size;
-        this.notes.set(f.path, this.parseNote(f.path, same ? old[2] : await OR.within(file.text(), OR.limits.fs)));
+        const text = same ? old[2] : await OR.within(file.text(), OR.limits.fs);
+        const t = performance.now();
+        this.notes.set(f.path, this.parseNote(f.path, text));
+        OR.diag.parseMs += performance.now() - t; // getrennt vom Dateizugriff, fürs Log
         if (same) this.reused++;
       } catch (e) {
         this.failed.push(f.path); // unlesbare Datei überspringen statt abzubrechen

@@ -41,7 +41,7 @@ export default async function ({ browser }) {
   await page.locator('#status [data-storage]').click();
   await page.waitForSelector('#storage:not([hidden])');
   const storage = await t('#storage-body');
-  check('Speicherort nennt Vault, Zugriffsart und Schnellstart', ['„CacheVault“', 'Kompatibilitätsmodus', 'Notiztexte von'].every(s => storage.includes(s)));
+  check('Speicherort nennt Vault, Zugriffsart und Schnellstart', ['„CacheVault“', 'Kompatibilitätsmodus', 'Notiztexte und Dateiliste von'].every(s => storage.includes(s)));
   check('Speicherort nennt Ordner im Edge-Profil', storage.includes('http_reader.test_0.indexeddb.leveldb'));
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async s => { window.copiedText = s; } } }));
   await page.locator('#storage .copy-path', { hasText: 'IndexedDB' }).click();
