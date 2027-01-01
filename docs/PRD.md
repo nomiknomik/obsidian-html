@@ -60,6 +60,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 - V1.13.1: „Geändert neu → alt“ stimmt auch nach dem Abgleich im Hintergrund für Anhänge.
 - V1.13: Schlüsseldatei liegt im Ordner `.obsidian` des Vaults.
 - V1.14: Letzter Vault öffnet sich beim Start selbst, Schnellstart ohne Schalter.
+- V1.15.2: Notizspalte bis 1200 px (vorher 760), breite Diagramme passen meist ohne Rollen.
 - V1.11: Lokaler Speicher mit Schlüsseldatei verschlüsselt, Schnellstart standardmäßig an.
 - V1.10: Mit Schnellstart erscheint der Vault sofort aus dem Zwischenspeicher, der Abgleich mit dem Ordner läuft danach.
 - V1.9: Zeitlimits für Datei-, Ordner- und Speicherzugriffe (kein endloses Laden), kopierbares Diagnose-Log. Anhangsordner aus `.obsidian/app.json` wird erst nach der ersten Anzeige durchsucht; Datum/Größe der Anhänge blockieren den Start nicht mehr; angezeigte Einlesezeit enthält das Durchsuchen der Ordner.
