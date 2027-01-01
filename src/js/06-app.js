@@ -708,6 +708,34 @@
     };
     // Ordnername, unter dem Chromium die Datenbank dieser Webadresse ablegt
     const origin = web ? `${location.protocol.slice(0, -1)}_${location.hostname}_${location.port || 0}` : 'file__0';
+    /* Anleitung für die Reste aus Versionen ohne Verschlüsselung; klappt über den Infobutton auf */
+    const historyQuery = web ? location.hostname + location.pathname.replace(/[^/]*$/, '') : 'obsidian-reader';
+    const database = `${profile}\\IndexedDB\\${origin}.indexeddb`;
+    const localStore = profile + '\\Local Storage\\leveldb';
+    const guide = el('div', { id: 'old-data' },
+      el('p', { text: 'Frühere Versionen haben Notiztexte, Dateiliste, Lesezeichen und Notizpfade unverschlüsselt auf C: abgelegt. Das löscht die App beim ersten Start ab Version 1.11.0 selbst: den Schnellstart-Datensatz, die gespeicherten Tabs und die zuletzt geöffnete Notiz. Von Hand zu löschen sind die Reste in den Datenbankdateien von Edge, im Verlauf und in den Sitzungsdateien; die kann die App nicht löschen.' }),
+      el('h3', { text: 'In dieser Reihenfolge' }),
+      el('p', { text: 'Schreib dir die Schritte vorher auf, denn dabei ist die App geschlossen.' }),
+      el('ol', {},
+        el('li', { text: 'Die App auf mindestens Version 1.11.0 bringen (Version unten rechts anklicken). Ältere Versionen legen die unverschlüsselten Daten neu an.' }),
+        el('li', {}, web
+          ? `Alle Tabs der App schließen. In Edge: Einstellungen → „Datenschutz, Suche und Dienste“ → „Cookies“ → „Alle Cookies und Websitedaten anzeigen“, nach ${location.hostname} suchen und löschen (Bezeichnungen können je nach Edge-Version abweichen). Das betrifft alle Seiten unter dieser Adresse. Beim nächsten Öffnen brauchst du eine Internetverbindung.`
+          : 'Alle Tabs der App bis auf einen schließen. Dort kann F12 → „Anwendung“ → „Speicher“ → „Websitedaten löschen“ helfen, danach auch diesen Tab schließen. Das kann alle lokalen HTML-Dateien betreffen.'),
+        el('li', {}, `Bei Edge-Synchronisierung diese eingeschaltet lassen. Im Verlauf nach ${historyQuery} suchen und nur diese Einträge löschen:`, copyPath('edge://history')),
+        el('li', { text: 'Die App neu öffnen und den Ordner wählen. Einstellungen wie das Design musst du neu setzen. Die Schlüsseldatei im Vault bleibt erhalten.' })),
+      el('h3', { text: 'Wo Reste liegen können' }),
+      el('ul', {},
+        el('li', {}, 'Datenbank der App: Notiztexte, Datei- und Ordnernamen, Lesezeichen. Große Werte wie die Notiztexte des Schnellstarts können im zweiten Ordner liegen. ' + (web ? 'Beide kannst du nach Schritt 2 bei geschlossenem Edge auch von Hand löschen. Sie enthalten die Daten aller Seiten unter dieser Adresse.' : 'Diese Ordner teilen sich alle lokalen HTML-Dateien; von Hand nur löschen, wenn du deren Daten nicht brauchst.'), copyPath(database + '.leveldb'), copyPath(database + '.blob')),
+        el('li', {}, 'Local Storage: Notizpfade (offene Tabs, zuletzt geöffnete Notiz).', copyPath(localStore)),
+        el('li', {}, 'Browserverlauf: Notizpfade in der Adresse.', copyPath(profile + '\\History')),
+        el('li', {}, 'Sitzungsdateien für wiederhergestellte Tabs: können Adressen mit Notizpfaden enthalten, auch noch eine Weile nach dem Löschen. Dafür ist nichts weiter zu tun als Schritt 2 und 3; Edge kann alte Stände mit der Zeit überschreiben.', copyPath(profile + '\\Sessions')),
+        el('li', { text: 'Synchronisierter Verlauf: Bei eingeschalteter Edge-Synchronisierung können die Notizpfade auch im Microsoft-Konto und auf anderen Geräten liegen. Lösche die Einträge dieser App mit eingeschalteter Synchronisierung (Schritt 3) und prüfe das Datenschutz-Dashboard deines Microsoft-Kontos.' }),
+        web && el('li', { text: 'App-Dateien im Service-Worker-Cache: enthalten keine Vault-Daten.' })),
+      el('p', {}, el('strong', { text: 'Local Storage, Verlauf und Sitzungsdateien enthalten Daten aller Webseiten. Diese Ordner und Dateien nicht von Hand löschen, sondern nur über Edge.' })),
+      el('p', { class: 'muted', text: 'Grenze: Auch Gelöschtes kann auf der Festplatte wiederherstellbar bleiben.' }));
+    guide.hidden = true;
+    const guideToggle = el('button', { class: 'secondary', 'aria-expanded': 'false', 'aria-controls': 'old-data' }, OR.icon('info'), ' Alte unverschlüsselte Daten');
+    guideToggle.onclick = () => { guide.hidden = !guide.hidden; guideToggle.setAttribute('aria-expanded', String(!guide.hidden)); };
     $('#storage-body').replaceChildren(
       ...section('Dein Vault',
         v ? `„${v.name}“ bleibt in deinem Ordner auf der Festplatte. Die App liest nur und verschickt nichts.` : 'Noch kein Vault geöffnet. Er bleibt in deinem Ordner auf der Festplatte.',
@@ -725,15 +753,17 @@
       ...section('Schlüssel',
         `Datei „${OR.tresor.FILE}“ im Wurzelordner des Vaults. Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
         'Nicht geschützt: wer mit deinem Windows-Konto arbeitet oder den Vault-Ordner lesen kann, sowie Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.',
-        'Reste früherer Versionen einmalig entfernen: in Edge die Websitedaten dieser App löschen (F12 → „Anwendung“ → „Speicher“) und den Browserverlauf löschen (Strg+Umschalt+Entf).'),
+        'Reste früherer Versionen einmalig entfernen: Anleitung unten unter „Alte unverschlüsselte Daten“.'),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
         'Klick auf einen Pfad kopiert ihn. Webseiten dürfen den Explorer nicht selbst öffnen: Windows-Taste + E, Strg+L, Strg+V, Enter.',
-        ['Einstellungen:', copyPath(profile + '\\Local Storage\\leveldb')],
-        (handle || cached.length) && ['Ordner-Merker und Schnellstart:', copyPath(`${profile}\\IndexedDB\\${origin}.indexeddb.leveldb`)],
-        (handle || cached.length) && ['Große Einträge (z. B. Schnellstart):', copyPath(`${profile}\\IndexedDB\\${origin}.indexeddb.blob`)],
+        ['Einstellungen:', copyPath(localStore)],
+        (handle || cached.length) && ['Ordner-Merker und Schnellstart:', copyPath(database + '.leveldb')],
+        (handle || cached.length) && ['Große Einträge (z. B. Schnellstart):', copyPath(database + '.blob')],
         web && ['App-Dateien:', copyPath(profile + '\\Service Worker\\CacheStorage')],
         ['Die Pfade gelten für das Standardprofil. Bei einem anderen Profil steht der richtige Ordner unter „Profilpfad“ auf dieser Seite (in die Edge-Adressleiste einfügen):', copyPath('edge://version')],
-        'Ansehen und löschen geht auch in Edge: F12 → „Anwendung“ → „Speicher“.')
+        'Ansehen und löschen geht auch in Edge: F12 → „Anwendung“ → „Speicher“.'),
+      guideToggle,
+      guide
     );
     $('#storage').hidden = false;
   }
