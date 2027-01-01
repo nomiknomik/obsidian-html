@@ -110,7 +110,9 @@ OR.Vault = class {
       const parts = (file.webkitRelativePath || file.name).split('/');
       if (parts.length > 1) parts.shift();
       if (parts.length === 2 && parts[0] === '.obsidian' && /^(bookmarks|starred)\.json$/.test(parts[1])) v.config.set(parts[1], async () => file);
-      if (parts.length === 1 && parts[0] === OR.tresor.FILE) v.keyFile = async () => file;
+      // Schlüsseldatei: in .obsidian, sonst (angelegt bis 1.12) im Wurzelordner
+      if (parts.length === 1 && parts[0] === OR.tresor.FILE) v.keyFile ||= async () => file;
+      if (parts.length === 2 && parts[0] === '.obsidian' && parts[1] === OR.tresor.FILE) v.keyFile = async () => file;
       if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p) || p === OR.tresor.FILE)) continue;
       v.add(parts.join('/'), async () => file);
       Object.assign(v.files.get(parts.join('/')), { mtime: file.lastModified, size: file.size });

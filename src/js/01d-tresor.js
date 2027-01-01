@@ -2,6 +2,7 @@
    Der Schlüssel liegt nur in der Datei im Vault und als nicht exportierbarer Schlüssel im Arbeitsspeicher. */
 OR.tresor = (() => {
   const FILE = 'obsidian-reader-schluessel.txt';
+  const DIR = '.obsidian'; // Ablageort im Vault; bis 1.12 war es der Wurzelordner
   const VERSION = 1;
   let queue = Promise.resolve(); // Schreiben nacheinander, damit nie ein älterer Stand gewinnt
 
@@ -47,7 +48,12 @@ OR.tresor = (() => {
   };
   /* Ein getrenntes Netzlaufwerk meldet auch „nicht gefunden“: gelöscht ist die Datei nur, wenn der Vault selbst lesbar ist */
   const reachable = async v => { if (v.handle) await OR.within(v.handle.entries().next(), OR.limits.fs); };
-  const source = v => v.handle ? () => v.handle.getFileHandle(FILE).then(h => h.getFile()) : v.keyFile;
+  const fileIn = async dir => (await dir.getFileHandle(FILE)).getFile();
+  const source = v => v.handle ? async () => {
+    try { return await fileIn(await v.handle.getDirectoryHandle(DIR)); }
+    catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    return fileIn(v.handle);
+  } : v.keyFile;
 
   /* Schlüssel aus dem Vault laden → { state: 'ok' | 'missing' | 'invalid' | 'error' | 'unsupported', box } */
   async function open(v) {
@@ -79,9 +85,10 @@ OR.tresor = (() => {
     if (existing.state !== 'missing') return existing;
     if (!v.handle || !window.showSaveFilePicker) return download();
     let file;
+    const startIn = await v.handle.getDirectoryHandle(DIR).catch(() => v.handle);
     try {
       // Speichern-Dialog für genau diese Datei: der Vault selbst bleibt nur lesend freigegeben
-      file = await window.showSaveFilePicker({ suggestedName: FILE, startIn: v.handle, types: [{ description: 'Schlüsseldatei', accept: { 'text/plain': ['.txt'] } }] });
+      file = await window.showSaveFilePicker({ suggestedName: FILE, startIn, types: [{ description: 'Schlüsseldatei', accept: { 'text/plain': ['.txt'] } }] });
     } catch (e) { if (e.name === 'AbortError') return { state: 'aborted' }; throw e; }
     if (!(await file.getFile()).size) {
       const w = await file.createWritable();
