@@ -20,9 +20,9 @@ export default async function ({ browser }) {
   await page.goto('https://reader.test/');
   await page.setInputFiles('#dir-input', sv);
   await page.waitForSelector('.note-title');
-  const restart = async () => { await page.reload(); await page.waitForSelector('#welcome .cache-opt'); };
+  const restart = async () => { await page.reload(); await page.waitForSelector('#welcome'); };
   await restart();
-  check('Schnellstart ist ohne Einstellung an', await page.locator('#welcome .cache-opt input').isChecked());
+  check('Schnellstart hat keinen Schalter mehr', await page.locator('.cache-opt').count() === 0);
   check('Erstes Öffnen liest alles', (await openVault()) === 0);
   const total = Number(/^(\d+) Notizen/.exec(await t('#st-left'))[1]);
   // IndexedDB schreibt asynchron
@@ -60,9 +60,5 @@ export default async function ({ browser }) {
   await info.click();
   check('Zweiter Klick verbirgt die Anleitung', !(await old.isVisible()));
   await page.locator('#storage [data-close]').click();
-  await page.locator('#ribbon [data-act=about]').click();
-  await page.locator('#about .cache-opt input').uncheck();
-  check('Ausschalten leert den Zwischenspeicher', await cacheBecomes(''));
-  await page.locator('#about [data-close]').click();
   await finish();
 }

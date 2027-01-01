@@ -27,7 +27,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 - Start per Doppelklick auf `obsidian-reader.html` (file://) – keine Installation.
 
 ## 5. Funktionale Anforderungen
-**F1 Vault öffnen** – Ordnerauswahl via File System Access API; Fallback `<input webkitdirectory>` (falls per Policy gesperrt); „Zuletzt geöffnet“ per gespeichertem Handle (nur Handle, keine Inhalte); Neu-Laden.
+**F1 Vault öffnen** – Ordnerauswahl via File System Access API; Fallback `<input webkitdirectory>` (falls per Policy gesperrt); der zuletzt geöffnete Vault öffnet sich beim Start per gespeichertem Handle selbst (ohne Freigabe: ein Klick); Neu-Laden.
 **F2 Rendering** – CommonMark/GFM (Tabellen, Tasks, Durchstreichen), Obsidian-Syntax: `[[Link|Alias]]`, `[[Notiz#Überschrift]]`, `![[Embed]]` (Bilder, PDF, Audio/Video, Notiz-Transklusion inkl. Abschnitt, max. Tiefe 3), `==Highlight==`, `%%Kommentar%%`, `#tags`, Callouts `> [!note]` inkl. einklappbar `+/-`, Frontmatter als Eigenschaften, Zeilenumbrüche wie Obsidian; ab V1.7 `mermaid`-Codeblöcke als Diagramm (offline, passend zum Theme, bei Syntaxfehlern Quelltext mit Hinweis).
 **F3 Navigation** – Dateibaum, Vor/Zurück (Browser-Historie, Alt+←/→), Gliederung, Rückverweise, ausgehende Links, nicht aufgelöste Links markiert.
 **F4 Suche** – Begriffe (UND), `"Phrase"`, `-ausschluss`, `tag:#x`, `path:ordner`, `file:name`; Umlaut-/Akzent-tolerant; Präfix- und Tippfehlertoleranz (Levenshtein); Ranking Titel > Alias > Tag > Überschrift > Text; Snippets mit Treffermarkierung; Schnellwechsler Strg+O/Strg+K (Fuzzy auf Titel/Alias/Pfad).
@@ -38,8 +38,8 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 ## 6. Nicht-funktionale Anforderungen
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
-- Datenschutz auf dem Gerät (ab V1.11): Alles, was die App über den Inhalt eines Vaults dauerhaft speichert, ist mit AES-256-GCM verschlüsselt (IndexedDB): der „Schnellstart“-Datensatz (Notiztexte, Dateiliste, Lesezeichen; Standard an, Ausschalten löscht ihn) sowie offene Tabs und zuletzt geöffnete Notiz. Der Schlüssel liegt nur als `obsidian-reader-schluessel.txt` im Ordner `.obsidian` des Vaults (bis 1.12: Wurzelordner, dort weiterhin gefunden). Ohne diese Datei oder ohne WebCrypto wird nichts über den Inhalt gespeichert. In der Adresse (Browser-Verlauf) steht nur eine laufende Nummer.
-- Unverschlüsselt: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche, Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten; localStorage) sowie das Ordner-Handle samt Vault-Name und der Vault-Name in den Eintragsnamen (IndexedDB).
+- Datenschutz auf dem Gerät (ab V1.11): Alles, was die App über den Inhalt eines Vaults dauerhaft speichert, ist mit AES-256-GCM verschlüsselt (IndexedDB): der „Schnellstart“-Datensatz (Notiztexte, Dateiliste, Lesezeichen; immer an) sowie offene Tabs und zuletzt geöffnete Notiz. Der Schlüssel liegt nur als `obsidian-reader-schluessel.txt` im Ordner `.obsidian` des Vaults (bis 1.12: Wurzelordner, dort weiterhin gefunden). Ohne diese Datei oder ohne WebCrypto wird nichts über den Inhalt gespeichert. In der Adresse (Browser-Verlauf) steht nur eine laufende Nummer.
+- Unverschlüsselt: Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche, Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten; localStorage) sowie das Ordner-Handle samt Vault-Name und der Vault-Name in den Eintragsnamen (IndexedDB).
 - Grenzen: kein Schutz gegen Personen, die mit dem angemeldeten Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei. Gelöschte Einträge können noch in den Datenbankdateien von Edge liegen.
 
 Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil. Ab V1.12 dort hinter „Alte unverschlüsselte Daten“: Orte möglicher Klartext-Reste früherer Versionen und Löschanleitung.
@@ -58,6 +58,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 - V1.4 ✅: Suche mit vollständiger Obsidian-Syntax (Operatoren, OR, Klammern, Regex, Eigenschaften), automatische Hintergrund-Updates, transparentes App-Symbol, schnelleres Laden (paralleles Einlesen, Suchindex im Leerlauf; 3.000 Notizen ≈ 1,5 s), unlesbare Dateien werden übersprungen.
 - V1.13.1: „Geändert neu → alt“ stimmt auch nach dem Abgleich im Hintergrund für Anhänge.
 - V1.13: Schlüsseldatei liegt im Ordner `.obsidian` des Vaults.
+- V1.14: Letzter Vault öffnet sich beim Start selbst, Schnellstart ohne Schalter.
 - V1.11: Lokaler Speicher mit Schlüsseldatei verschlüsselt, Schnellstart standardmäßig an.
 - V1.10: Mit Schnellstart erscheint der Vault sofort aus dem Zwischenspeicher, der Abgleich mit dem Ordner läuft danach.
 - V1.9: Zeitlimits für Datei-, Ordner- und Speicherzugriffe (kein endloses Laden), kopierbares Diagnose-Log. Anhangsordner aus `.obsidian/app.json` wird erst nach der ersten Anzeige durchsucht; Datum/Größe der Anhänge blockieren den Start nicht mehr; angezeigte Einlesezeit enthält das Durchsuchen der Ordner.

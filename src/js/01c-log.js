@@ -27,7 +27,7 @@ OR.log = {
     return [
       `Obsidian Reader Diagnose · Version ${OR_BUILD.version}`,
       navigator.userAgent,
-      `Ordnerzugriff verfügbar: ${window.showDirectoryPicker ? 'ja' : 'nein'} · Schnellstart: ${OR.store.get('cache', true) ? 'an' : 'aus'} · Adresse: ${location.protocol}`,
+      `Ordnerzugriff verfügbar: ${window.showDirectoryPicker ? 'ja' : 'nein'} · Adresse: ${location.protocol}`,
       ...this.lines, ...(total.length ? ['Summen: ' + total.join(' · ')] : []),
       ...(this.prev.length ? ['', '=== voriger Start ===', ...this.prev] : [])
     ].join('\n');

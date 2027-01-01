@@ -23,9 +23,10 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
 - Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
 - Nur-Lesen-Zugriff auf den Vault.
+- Beim Start öffnet sich der zuletzt geöffnete Vault ohne Klick (direkter Ordnerzugriff). Verlangt der Browser die Freigabe neu, genügt ein Klick; mit „Bei jedem Besuch zulassen“ entfällt er künftig. Ein anderer Vault lässt sich über das Ordner-Symbol links öffnen.
 - Alles, was die App über den Inhalt eines Vaults auf dem Gerät speichert, ist mit AES-256-GCM verschlüsselt: Schnellstart (Notiztexte, Dateiliste, Lesezeichen), offene Tabs, zuletzt geöffnete Notiz. In der Adresse und damit im Browser-Verlauf steht nur eine Nummer.
-- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name und der Vault-Name in den Eintragsnamen.
-- **Schnellstart** ist standardmäßig an: Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. Ausschalten löscht den Datensatz. „Neu einlesen“ liest immer nur Geändertes.
+- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name und der Vault-Name in den Eintragsnamen.
+- **Schnellstart** ist immer an (mit Schlüsseldatei): Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. „Neu einlesen“ liest immer nur Geändertes.
 
 - Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json`, `starred.json` und die Schlüsseldatei. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
@@ -41,7 +42,7 @@ Beim Update von 1.10 oder älter löscht die App alte Klartext-Einträge beim St
 - Beim Start sucht die App höchstens einmal pro Kalendertag nach einer neuen Version (`version.json`); nur eine erfolgreiche Suche zählt. Ohne Neuigkeit erscheint nichts. Der Browser prüft den Service Worker beim Laden zusätzlich selbst.
 - Installierte App: installiert eine neue Version im Hintergrund (Service Worker); ist schon ein Vault offen, erscheint nur ein Hinweis, und die neue Version wird beim nächsten Start aktiv.
 - HTML-Datei: verlinkt die neue Version. Der Link öffnet sie im Browser; dort mit Strg+S als „Webseite, nur HTML“ speichern.
-- Klick auf die Versionsnummer unten rechts (oder „Nach Updates suchen“): sucht sofort. Die installierte App installiert eine neue Version und startet ohne weiteren Klick neu; offene Tabs bleiben (nur mit Schlüsseldatei), der Vault muss ggf. erneut geöffnet werden. Die HTML-Datei zeigt einen Link zum Öffnen der neuen Version. „Über & Updates“ öffnet das Info-Symbol.
+- Klick auf die Versionsnummer unten rechts (oder „Nach Updates suchen“): sucht sofort. Die installierte App installiert eine neue Version und startet ohne weiteren Klick neu; offene Tabs bleiben (nur mit Schlüsseldatei). Der zuletzt geöffnete Vault öffnet sich beim Start selbst; verlangt der Browser die Freigabe neu, genügt ein Klick. Die HTML-Datei zeigt einen Link zum Öffnen der neuen Version. „Über & Updates“ öffnet das Info-Symbol.
 - Archiv: Tag `vX.Y.Z` pushen → Release mit `obsidian-reader.html` + `version.json` (SHA-256).
 
 ## Entwicklung
