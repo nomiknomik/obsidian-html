@@ -315,7 +315,7 @@
   sortSel.onchange = async () => {
     OR.store.set('sort.tree', sortSel.value);
     if (!app.vault) return;
-    if (sortSel.value !== 'name-asc' && sortSel.value !== 'name-desc') await app.vault.stats();
+    if (/^(mtime|size)/.test(sortSel.value)) await app.vault.stats();
     renderTree();
     if (app.current) revealInTree(app.current);
   };
