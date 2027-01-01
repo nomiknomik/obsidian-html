@@ -24,8 +24,10 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
 - Nur-Lesen-Zugriff auf den Vault.
 - Alles, was die App über den Inhalt eines Vaults auf dem Gerät speichert, ist mit AES-256-GCM verschlüsselt: Schnellstart (Notiztexte, Dateiliste, Lesezeichen), offene Tabs, zuletzt geöffnete Notiz. In der Adresse und damit im Browser-Verlauf steht nur eine Nummer.
-- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name.
+- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name und der Vault-Name in den Eintragsnamen.
 - **Schnellstart** ist standardmäßig an: Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. Ausschalten löscht den Datensatz. „Neu einlesen“ liest immer nur Geändertes.
+
+- Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json` und `starred.json`. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
 ### Schlüsseldatei
 Der Schlüssel ist die Datei `obsidian-reader-schluessel.txt` im Wurzelordner des Vaults. Lege den Vault dafür an einen Ort, den nur du lesen kannst (z. B. persönliches Netzlaufwerk). Anlegen: Vault öffnen → **Schlüsseldatei anlegen** → im Speichern-Dialog den Wurzelordner des Vaults wählen. Im Kompatibilitätsmodus wird die Datei heruntergeladen und muss in den Vault verschoben werden. Eine vorhandene Datei wird nie ersetzt. Ohne sie liest die App den Vault normal, speichert aber nichts über den Inhalt. Wird sie gelöscht oder ausgetauscht, wird der alte Speicher verworfen.
@@ -33,14 +35,13 @@ Der Schlüssel ist die Datei `obsidian-reader-schluessel.txt` im Wurzelordner de
 Nicht geschützt ist gegen Personen, die mit deinem Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.
 
 Beim Update von 1.10 oder älter löscht die App alte Klartext-Einträge beim Start. Reste in den Edge-Dateien einmalig entfernen: Websitedaten der App löschen (F12 → „Anwendung“ → „Speicher“) und den Browserverlauf löschen (Strg+Umschalt+Entf).
-- Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json` und `starred.json`. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
 ## Updates
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).
 - Beim Start sucht die App höchstens einmal pro Kalendertag nach einer neuen Version (`version.json`); nur eine erfolgreiche Suche zählt. Ohne Neuigkeit erscheint nichts. Der Browser prüft den Service Worker beim Laden zusätzlich selbst.
 - Installierte App: installiert eine neue Version im Hintergrund (Service Worker); ist schon ein Vault offen, erscheint nur ein Hinweis, und die neue Version wird beim nächsten Start aktiv.
 - HTML-Datei: verlinkt die neue Version. Der Link öffnet sie im Browser; dort mit Strg+S als „Webseite, nur HTML“ speichern.
-- Klick auf die Versionsnummer unten rechts (oder „Nach Updates suchen“): sucht sofort. Die installierte App installiert eine neue Version und startet ohne weiteren Klick neu; offene Tabs bleiben, der Vault muss ggf. erneut geöffnet werden. Die HTML-Datei zeigt einen Link zum Öffnen der neuen Version. „Über & Updates“ öffnet das Info-Symbol.
+- Klick auf die Versionsnummer unten rechts (oder „Nach Updates suchen“): sucht sofort. Die installierte App installiert eine neue Version und startet ohne weiteren Klick neu; offene Tabs bleiben (nur mit Schlüsseldatei), der Vault muss ggf. erneut geöffnet werden. Die HTML-Datei zeigt einen Link zum Öffnen der neuen Version. „Über & Updates“ öffnet das Info-Symbol.
 - Archiv: Tag `vX.Y.Z` pushen → Release mit `obsidian-reader.html` + `version.json` (SHA-256).
 
 ## Entwicklung

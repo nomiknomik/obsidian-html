@@ -45,13 +45,15 @@ OR.tresor = (() => {
     try { return await OR.within(getFile().then(f => f.text()), OR.limits.fs); }
     catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
   };
+  /* Ein getrenntes Netzlaufwerk meldet auch „nicht gefunden“: gelöscht ist die Datei nur, wenn der Vault selbst lesbar ist */
+  const reachable = async v => { if (v.handle) await OR.within(v.handle.entries().next(), OR.limits.fs); };
   const source = v => v.handle ? () => v.handle.getFileHandle(FILE).then(h => h.getFile()) : v.keyFile;
 
   /* Schlüssel aus dem Vault laden → { state: 'ok' | 'missing' | 'invalid' | 'error' | 'unsupported', box } */
   async function open(v) {
     if (!available()) return { state: 'unsupported' };
     let text;
-    try { text = await readFile(source(v)); }
+    try { text = await readFile(source(v)); if (text == null) await reachable(v); }
     catch (e) { OR.log.fail('Schlüsseldatei', e); return { state: 'error' }; } // vorübergehend: nichts verwerfen
     const raw = text == null ? null : decode(text);
     if (!raw) { await forget(v.name); return { state: text == null ? 'missing' : 'invalid' }; }
@@ -90,5 +92,9 @@ OR.tresor = (() => {
     return saved.state === 'missing' ? { state: 'elsewhere' } : saved;
   }
 
-  return { FILE, open, create, idle: () => queue };
+  /* alle Schnellstart-Datensätze: Vault-Namen bzw. löschen (nach noch laufenden Schreibvorgängen) */
+  const cached = async () => (await OR.idb.keys()).filter(k => k.startsWith(entry('cache', ''))).map(k => k.slice(entry('cache', '').length));
+  const dropCache = async () => { await queue; await OR.idb.delPrefix(entry('cache', '')); };
+
+  return { FILE, open, create, cached, dropCache };
 })();

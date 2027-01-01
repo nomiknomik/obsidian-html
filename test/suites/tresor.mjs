@@ -153,6 +153,33 @@ export default async function ({ browser }) {
   await open();
   check('Alte Tabs werden mit Schlüssel übernommen', (await title()) === 'Geheimnotiz' && await becomes(both) && await clean());
 
+  /* Netzlaufwerk weg: nichts ist mehr lesbar – das ist kein gelöschter Schlüssel */
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('offline')) return;
+    const gone = () => Promise.reject(new DOMException('weg', 'NotFoundError'));
+    FileSystemDirectoryHandle.prototype.getFileHandle = gone;
+    FileSystemDirectoryHandle.prototype.getDirectoryHandle = function (name) { return name === 'TresorVault' ? Promise.resolve(window.offlineVault) : gone(); };
+    FileSystemDirectoryHandle.prototype.entries = () => ({ next: gone, [Symbol.asyncIterator]() { return this; } });
+    window.showDirectoryPicker = async () => ({ name: 'TresorVault', kind: 'directory', getFileHandle: gone, getDirectoryHandle: gone, entries: () => ({ next: gone }) });
+  });
+  await page.evaluate(() => sessionStorage.setItem('offline', '1'));
+  await page.reload();
+  await page.locator('#btn-open').click();
+  await page.waitForFunction(() => /abgebrochen/.test(document.querySelector('#st-left').textContent));
+  check('Laufwerk nicht erreichbar: Speicher bleibt erhalten', (await entries()) === both);
+  await page.evaluate(() => sessionStorage.removeItem('offline'));
+  await restart();
+
+  /* Rohe HTML-Links in Notizen dürfen keinen Pfad in die Adresse bringen */
+  await write('Link.md', '<a href="Geheimordner/Geheimnotiz">roh</a>');
+  await page.locator('#ribbon [data-act=reload]').click();
+  await page.locator('#tree .tree-item[data-path="Link.md"]').click();
+  await page.locator('.note-body a', { hasText: 'roh' }).click();
+  await page.waitForTimeout(300); // es darf nichts passieren
+  check('Roher HTML-Link ändert die Adresse nicht', /^https:\/\/reader\.test\/(#\/\d+)?$/.test(page.url()));
+  await remove('Link.md');
+  await restart();
+
   /* Ausschalten */
   await page.locator('#ribbon [data-act=about]').click();
   await page.locator('#about .cache-opt input').uncheck();
