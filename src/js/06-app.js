@@ -180,7 +180,7 @@
   }
 
   /* ---------- Schnellstart-Zwischenspeicher (nur auf Wunsch) ---------- */
-  const cacheOn = () => OR.store.get('cache', false) === true;
+  const cacheOn = OR.cacheOn;
   function syncCacheOpt() {
     const on = cacheOn();
     $$('.cache-opt input').forEach(c => c.checked = on);
@@ -188,7 +188,7 @@
     if (note) note.textContent = on ? 'Schnellstart an: Notiztexte und Dateiliste liegen im Browser-Speicher dieses Geräts' : 'Inhalte werden nicht im Browser gespeichert';
   }
   $$('.cache-opt input').forEach(c => c.onchange = async () => {
-    OR.store.set('cache', c.checked);
+    OR.store.set('schnellstart', c.checked);
     syncCacheOpt();
     if (!c.checked) await OR.idb.delPrefix('cache.');
     else if (app.vault) await OR.idb.set('cache.' + app.vault.name, app.vault.record());

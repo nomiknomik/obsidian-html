@@ -8,7 +8,7 @@ export default async function ({ browser }) {
   // Version + Schnellstart-Zwischenspeicher
   check('Versionsanzeige in der Statusleiste', (await t('#st-version')) === 'v' + version);
   const cacheKeys = () => page.evaluate(() => new Promise(res => { const o = indexedDB.open('obsidian-reader', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => { o.result.close(); res(r.result.filter(k => k.startsWith('cache.'))); }; }; }));
-  check('Ohne Schnellstart nichts gespeichert', (await cacheKeys()).length === 0);
+  check('Schnellstart ist Standard', await until(async () => (await cacheKeys()).join() === 'cache.sample-vault'));
   const vault = path.join(fs.mkdtempSync(path.join(out, 'vault-')), 'CacheVault'); // test/out ist nicht eingecheckt
   fs.cpSync(sv, vault, { recursive: true, preserveTimestamps: true });
   const openVault = async () => {
@@ -27,7 +27,7 @@ export default async function ({ browser }) {
   check('Erstes Öffnen liest alles', (await openVault()) === 0);
   const total = Number(/^(\d+) Notizen/.exec(await t('#st-left'))[1]);
   // IndexedDB schreibt asynchron
-  const cacheBecomes = want => until(async () => (await cacheKeys()).join() === want);
+  const cacheBecomes = want => until(async () => want ? (await cacheKeys()).includes(want) : (await cacheKeys()).length === 0);
   check('Schnellstart speichert Vault', await cacheBecomes('cache.CacheVault'));
   fs.appendFileSync(path.join(vault, 'Formeln.md'), '\nNEUERINHALT\n');
   await restart();
