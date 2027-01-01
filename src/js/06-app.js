@@ -75,7 +75,7 @@
     v.started = started; // Einlesezeit inkl. Ordner durchsuchen
     v.attempt = attempt;
     OR.log.add(`Ordner durchsucht: ${OR.diag.files} Dateien, ${OR.diag.dirs} Ordner${v.rest ? ', Anhangsordner zurückgestellt' : ''}`);
-    await remember();
+    if (v.files.size || v.rest) await remember(); // ein leerer Ordner wird nicht „letzter Vault“
     await finish(v, done);
   });
 
@@ -127,7 +127,7 @@
 
   async function finish(v, done) {
     if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
-    // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
+    // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher
     v.tresor ||= await OR.tresor.open(v);
     v.id = v.tresor.id || v.name;
     const stored = !v.fromCache ? await v.tresor.box?.get('cache') : undefined;
@@ -255,19 +255,27 @@
     b.className = 'primary';
     $('#btn-open').className = 'secondary';
     $('#btn-open').textContent = 'Anderen Vault öffnen';
+    // Während des Einlesens gesperrt: ein zweiter Klick läse den Ordner noch einmal
+    const open = async () => {
+      b.disabled = true;
+      try { await loadHandle(h); }
+      finally { b.disabled = false; }
+    };
     b.onclick = async () => {
       try {
         const answer = await h.requestPermission({ mode: 'read' });
         OR.log.add('Freigabe Ordner: ' + answer);
-        if (answer === 'granted') await loadHandle(h);
+        if (answer === 'granted') await open();
       } catch (e) { status('Zugriff nicht möglich: ' + e.message); }
     };
+    b.disabled = true;
     let permission = 'prompt';
     try { permission = await h.queryPermission({ mode: 'read' }); }
     catch (e) { OR.log.fail('Freigabe', e); }
     OR.log.add('Start, Freigabe Ordner: ' + permission);
+    if (!latest && permission === 'granted') return open();
+    b.disabled = false;
     if (latest) return; // inzwischen selbst etwas geöffnet
-    if (permission === 'granted') return loadHandle(h);
     $('#permission-hint').hidden = false;
     b.focus();
   }
@@ -758,7 +766,7 @@
       ...section('Im Browser gespeichert',
         'Verschlüsselt (AES-256): Notiztexte, Dateiliste und Lesezeichen (Schnellstart), offene Tabs und zuletzt geöffnete Notiz.',
         cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n.replace(/\/(\d+)$/, ' ($1)')}“`).join(', ')}, verschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
-        'Nicht verschlüsselt: Design, Sortierung, Schalter, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
+        'Nicht verschlüsselt: Design, Sortierung, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
         'Ebenfalls nicht verschlüsselt: der Vault-Name in den Namen der gespeicherten Einträge.',
         handle ? `Ebenfalls nicht verschlüsselt: Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis samt Ordnername, kein Inhalt) und je geöffnetem Vault ein solcher Verweis, um gleichnamige Ordner zu unterscheiden.` : 'Kein Ordner gemerkt.',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
