@@ -1,7 +1,7 @@
 // Update per Klick auf die Version und tägliche Suche
 import path from 'node:path';
 import fs from 'node:fs';
-import { check, until, out, root, sv, version } from '../lib.mjs';
+import { check, until, keyedVault, out, root, version } from '../lib.mjs';
 
 export default async function ({ browser }) {
   {
@@ -44,7 +44,8 @@ export default async function ({ browser }) {
     };
     const says = (p, re) => p.waitForFunction(s => !document.querySelector('#update-banner').hidden && new RegExp(s).test(document.querySelector('#update-text').textContent), re, { timeout: 10000 }).then(() => true, () => false);
     const shows = (p, v) => p.waitForFunction(x => document.querySelector('#st-version')?.textContent === 'v' + x, v, { timeout: 15000 }).then(() => true, () => false);
-    const openIn = async p => { await p.setInputFiles('#dir-input', sv); await p.waitForSelector('.note-title'); };
+    const vault = keyedVault('UpdateVault'); // Tabs überdauern einen Neustart nur mit Schlüsseldatei
+    const openIn = async p => { await p.setInputFiles('#dir-input', vault); await p.waitForSelector('.note-title'); };
     const tabs = p => p.locator('#tabbar .tab').allTextContents();
 
     let { ctx, p } = await open();

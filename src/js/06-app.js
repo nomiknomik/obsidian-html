@@ -54,9 +54,11 @@
 
   const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
     // Schnellstart: sofort aus dem Zwischenspeicher anzeigen, danach im Hintergrund mit dem Ordner abgleichen
-    const stored = cacheOn() && app.vault?.name !== h.name ? await OR.idb.get('cache.' + h.name) : undefined;
+    const key = cacheOn() && app.vault?.name !== h.name ? await OR.tresor.open({ name: h.name, handle: h }) : null;
+    const stored = await key?.box?.get('cache');
     if (stored?.files) {
       const quick = OR.Vault.fromCache(h, stored);
+      quick.key = key;
       quick.started = started;
       OR.log.add(`Aus Zwischenspeicher: ${quick.notes.size} Notizen, ${quick.files.size} Dateien`);
       await OR.idb.set('lastHandle', h);
@@ -82,11 +84,13 @@
       const changed = fresh.notes.size - fresh.reused;
       const removed = [...old.notes.keys()].filter(p => !fresh.notes.has(p)).length;
       OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
-      if (cacheOn()) OR.idb.set('cache.' + fresh.name, fresh.record());
+      fresh.key = await OR.tresor.open(fresh);
+      if (cacheOn()) fresh.key.box?.set('cache', fresh.record());
       if (app.vault !== old) return; // inzwischen neu geöffnet
       const differs = changed || removed || fresh.files.size !== old.files.size;
       if (differs) old.dispose(); else fresh.blobs = old.blobs;
       app.vault = fresh;
+      offerKey();
       app.search = new OR.Search(fresh);
       renderTree(); renderBookmarks();
       const cur = app.current;
@@ -111,9 +115,9 @@
   async function finish(v, done) {
     if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
-    const key = 'cache.' + v.name;
-    const stored = !v.fromCache && cacheOn() ? await OR.idb.get(key) : undefined;
-    const storedNotes = stored instanceof Map ? stored : stored?.notes; // bis 1.9 nur die Notizen
+    v.key ||= await OR.tresor.open(v);
+    const stored = !v.fromCache && cacheOn() ? await v.key.box?.get('cache') : undefined;
+    const storedNotes = stored && new Map(stored.notes);
     const cache = app.vault?.name === v.name ? app.vault.snapshot() : storedNotes;
     if (!v.fromCache) OR.log.add(`Zwischenspeicher: ${storedNotes?.size ?? 0} Einträge`);
     const t0 = v.started ?? performance.now();
@@ -121,6 +125,8 @@
     done(); // Anzeige des Fortschritts beenden
     if (!v.fromCache) OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}, davon Auswerten ${(OR.diag.parseMs / 1000).toFixed(1)} s`);
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    // Tabs: laufende Sitzung, sonst verschlüsselter Speicher, sonst Klartext einer früheren Version
+    const saved = sessions.get(v.name) || await v.key.box?.get('tabs') || legacyTabs(v.name);
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -139,8 +145,8 @@
       v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
     };
     const saveCache = () => {
-      if (v.fromCache || !cacheOn()) return;
-      if (stored?.files?.length !== v.files.size || storedNotes.size !== v.notes.size || v.reused !== v.notes.size) OR.idb.set(key, v.record());
+      if (v.fromCache || !cacheOn() || !v.key.box) return;
+      if (stored?.files?.length !== v.files.size || storedNotes.size !== v.notes.size || v.reused !== v.notes.size) v.key.box.set('cache', v.record());
     };
     if (v.rest) {
       v.pending = v.loadRest(cache).then(() => {
@@ -158,17 +164,19 @@
     // Suchindex erst nach der ersten Anzeige im Leerlauf aufbauen
     (window.requestIdleCallback || setTimeout)(() => { if (app.search?.vault === v) app.search.docs; }, { timeout: 3000 });
     renderBookmarks();
-    const saved = OR.store.get('tabs.' + v.name, null);
     // zuletzt offene Datei liegt im Anhangsordner: darauf warten
-    const wanted = [parseHash()?.path, OR.store.get('last.' + v.name), ...(saved?.tabs || [])];
+    const wanted = [parseHash()?.path, saved?.last, ...(saved?.tabs || [])];
     if (v.pending && wanted.some(p => p && p !== '#graph' && !v.files.has(p))) await v.pending;
     app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
     app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
-    const last = app.tabs[app.tab]?.path || OR.store.get('last.' + v.name);
+    const last = app.tabs[app.tab]?.path || saved?.last;
+    app.last = saved?.last;
     sortStats();
     const fromHash = parseHash();
     if (!app.tabs.length) app.tabs = [{ path: null }];
     renderTabs();
+    saveTabs();
+    offerKey();
     if (fromHash && v.files.has(fromHash.path)) route();
     else if (last === '#graph') showGraph();
     else if (last && v.files.has(last)) go(last);
@@ -179,21 +187,66 @@
     OR.log.add('Vault angezeigt');
   }
 
-  /* ---------- Schnellstart-Zwischenspeicher (nur auf Wunsch) ---------- */
-  const cacheOn = () => OR.store.get('cache', false) === true;
+  /* ---------- Schnellstart-Zwischenspeicher (an, solange nicht abgeschaltet) ---------- */
+  const cacheOn = () => OR.store.get('cache', true) !== false;
   function syncCacheOpt() {
     const on = cacheOn();
     $$('.cache-opt input').forEach(c => c.checked = on);
     const note = $('#privacy-store'); // fehlt, sobald ein Vault offen ist
-    if (note) note.textContent = on ? 'Schnellstart an: Notiztexte und Dateiliste liegen im Browser-Speicher dieses Geräts' : 'Inhalte werden nicht im Browser gespeichert';
+    if (note) note.textContent = on ? 'Schnellstart an: Notizen werden nur verschlüsselt und nur mit Schlüsseldatei im Vault gespeichert' : 'Notizinhalte werden nicht im Browser gespeichert';
   }
   $$('.cache-opt input').forEach(c => c.onchange = async () => {
     OR.store.set('cache', c.checked);
     syncCacheOpt();
-    if (!c.checked) await OR.idb.delPrefix('cache.');
-    else if (app.vault) await OR.idb.set('cache.' + app.vault.name, app.vault.record());
+    if (!c.checked) { await OR.tresor.idle(); await OR.idb.delPrefix('enc.cache.'); }
+    else if (app.vault) await app.vault.key.box?.set('cache', app.vault.record());
   });
   syncCacheOpt();
+
+  /* ---------- Schlüsseldatei ---------- */
+  let keyDismissed = false;
+  const keyText = {
+    missing: 'Ohne Schlüsseldatei im Vault wird nichts über seinen Inhalt gespeichert: kein Schnellstart, Tabs nur bis zum Schließen.',
+    invalid: `„${OR.tresor.FILE}“ im Vault ist keine gültige Schlüsseldatei. Sie wird nicht ersetzt; bitte selbst löschen und neu anlegen.`,
+    elsewhere: 'Die Datei liegt nicht im Wurzelordner des Vaults. Bitte dorthin verschieben (nicht kopieren) oder dort neu anlegen.',
+    downloaded: `Bitte „${OR.tresor.FILE}“ aus den Downloads in den Wurzelordner des Vaults verschieben (nicht kopieren) und den Vault neu öffnen.`,
+    failed: 'Die Schlüsseldatei ließ sich nicht anlegen.'
+  };
+  function showKeyBanner(state) {
+    $('#key-text').textContent = keyText[state] || '';
+    $('#key-create').hidden = state === 'invalid';
+    $('#key-banner').hidden = !keyText[state] || keyDismissed;
+  }
+  const offerKey = () => showKeyBanner(app.vault.key.state);
+  $('#key-close').onclick = () => { keyDismissed = true; $('#key-banner').hidden = true; };
+  $('#key-create').onclick = async () => {
+    const v = app.vault;
+    let key;
+    try { key = await OR.tresor.create(v); }
+    catch (e) { OR.log.fail('Schlüsseldatei', e); showKeyBanner('failed'); return; }
+    if (app.vault !== v || key.state === 'aborted') return;
+    if (key.box) {
+      v.key = key;
+      saveTabs();
+      if (cacheOn()) { await v.pending; key.box.set('cache', v.record()); }
+    }
+    showKeyBanner(key.state);
+  };
+
+  /* ---------- Tabs und zuletzt geöffnete Notiz: im Arbeitsspeicher, dauerhaft nur verschlüsselt ---------- */
+  const sessions = new Map(); // Vault-Name -> { tabs, active, last }
+
+  /* Bis 1.10 lagen Tabs, zuletzt geöffnete Notiz und Schnellstart unverschlüsselt: beim Start löschen, Tabs vorher merken */
+  const legacy = new Map();
+  for (const k of Object.keys(localStorage)) {
+    const m = /^or\.(tabs|last)\.(.*)$/s.exec(k);
+    if (!m) continue;
+    if (!legacy.has(m[2])) legacy.set(m[2], {});
+    legacy.get(m[2])[m[1]] = OR.store.get(k.slice(3));
+    localStorage.removeItem(k);
+  }
+  OR.idb.delPrefix('cache.');
+  const legacyTabs = name => { const o = legacy.get(name); return o && { tabs: o.tabs?.tabs || [], active: o.tabs?.active || 0, last: o.last }; };
 
   async function showRecent() {
     const h = await OR.idb.get('lastHandle');
@@ -275,14 +328,17 @@
   }
 
   /* ---------- Routing ---------- */
+  // In der Adresse (und damit im Browser-Verlauf) steht nur eine Nummer; die Zuordnung bleibt im Arbeitsspeicher
+  const places = [], placeIds = new Map();
+  if (location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname + location.search); // alte Adressen mit Pfad bzw. Nummern einer früheren Sitzung
   function parseHash() {
-    const m = /^#\/(.*)$/.exec(location.hash);
-    if (!m) return null;
-    const [p, s] = m[1].split('::');
-    try { return { path: decodeURIComponent(p), sub: s ? decodeURIComponent(s) : '' }; } catch { return null; }
+    const m = /^#\/(\d+)$/.exec(location.hash);
+    return m && places[m[1]] || null;
   }
   function go(path, sub = '') {
-    const h = '#/' + encodeURIComponent(path) + (sub ? '::' + encodeURIComponent(sub) : '');
+    const id = JSON.stringify([path, sub]);
+    if (!placeIds.has(id)) placeIds.set(id, places.push({ path, sub }) - 1);
+    const h = '#/' + placeIds.get(id);
     if (location.hash === h) route(); else location.hash = h;
   }
   function route() {
@@ -296,10 +352,10 @@
   /* ---------- Anzeige ---------- */
   async function show(path, sub = '') {
     const f = app.vault.files.get(path);
+    app.last = path;
     setTabPath(path);
     if (app.current !== path || !view.querySelector('.note,.viewer')) {
       app.current = path;
-      OR.store.set('last.' + app.vault.name, path);
       $('#crumbs').replaceChildren(...path.split('/').flatMap((p, i, a) => i < a.length - 1 ? [p, ' / '] : [el('b', { text: f.kind === 'note' ? OR.stem(p) : p })]));
       revealInTree(path);
       // Notiz verweist auf noch nicht gefundene Dateien: erst den Anhangsordner abwarten
@@ -635,7 +691,7 @@
   async function openStorage() {
     const v = app.vault, web = location.protocol !== 'file:';
     const keys = await OR.idb.keys();
-    const cached = keys.filter(k => k.startsWith('cache.')).map(k => k.slice(6));
+    const cached = keys.filter(k => k.startsWith('enc.cache.')).map(k => k.slice(10));
     const handle = keys.includes('lastHandle') ? await OR.idb.get('lastHandle') : null;
     const used = web && (await navigator.storage?.estimate?.().catch(() => null))?.usage;
     const section = (title, ...items) => [el('h3', { text: title }), el('ul', {}, ...items.filter(Boolean).map(i => el('li', {}, ...[].concat(i))))];
@@ -659,16 +715,21 @@
         v && !v.handle && 'Zugriff: Kompatibilitätsmodus. Edge nennt diesen Dialog „Hochladen“, die Dateien werden trotzdem nur auf diesem Rechner gelesen.',
         !window.showDirectoryPicker && 'Dieser Browser bietet keinen direkten Ordnerzugriff an.'),
       ...section('Im Browser gespeichert',
-        'Einstellungen: Design, Sortierung, offene Tabs und zuletzt geöffnete Notiz (als Dateipfade), Zeitpunkt der letzten Update-Suche.',
-        'Diagnose-Log: Zahlen, Zeiten und Fehlerarten der letzten Starts, keine Namen oder Inhalte.',
-        handle ? `Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis, kein Inhalt).` : 'Kein Ordner gemerkt.',
-        cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
+        'Verschlüsselt (AES-256): Notiztexte, Dateiliste und Lesezeichen (Schnellstart), offene Tabs und zuletzt geöffnete Notiz.',
+        cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n}“`).join(', ')}, verschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
+        'Nicht verschlüsselt: Design, Sortierung, Schalter, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
+        handle ? `Ebenfalls nicht verschlüsselt: Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis samt Ordnername, kein Inhalt).` : 'Kein Ordner gemerkt.',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
+      ...section('Schlüssel',
+        `Datei „${OR.tresor.FILE}“ im Wurzelordner des Vaults. Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
+        'Nicht geschützt: wer mit deinem Windows-Konto arbeitet oder den Vault-Ordner lesen kann, sowie Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.',
+        'Reste früherer Versionen einmalig entfernen: in Edge die Websitedaten dieser App löschen (F12 → „Anwendung“ → „Speicher“) und den Browserverlauf löschen (Strg+Umschalt+Entf).'),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
         'Klick auf einen Pfad kopiert ihn. Webseiten dürfen den Explorer nicht selbst öffnen: Windows-Taste + E, Strg+L, Strg+V, Enter.',
         ['Einstellungen:', copyPath(profile + '\\Local Storage\\leveldb')],
         (handle || cached.length) && ['Ordner-Merker und Schnellstart:', copyPath(`${profile}\\IndexedDB\\${origin}.indexeddb.leveldb`)],
+        (handle || cached.length) && ['Große Einträge (z. B. Schnellstart):', copyPath(`${profile}\\IndexedDB\\${origin}.indexeddb.blob`)],
         web && ['App-Dateien:', copyPath(profile + '\\Service Worker\\CacheStorage')],
         ['Die Pfade gelten für das Standardprofil. Bei einem anderen Profil steht der richtige Ordner unter „Profilpfad“ auf dieser Seite (in die Edge-Adressleiste einfügen):', copyPath('edge://version')],
         'Ansehen und löschen geht auch in Edge: F12 → „Anwendung“ → „Speicher“.')
@@ -849,7 +910,12 @@
     }), el('button', { class: 'tab-new', title: 'Neuer Tab', onclick: () => openTab(app.tabs[app.tab]?.path) }, OR.icon('plus')));
     $('#tabbar .tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  function saveTabs() { if (app.vault) OR.store.set('tabs.' + app.vault.name, { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab }); }
+  function saveTabs() {
+    if (!app.vault) return;
+    const state = { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tab, last: app.last };
+    sessions.set(app.vault.name, state);
+    app.vault.key.box?.set('tabs', state);
+  }
   function setTabPath(path) {
     if (!app.tabs.length) app.tabs = [{ path: null }];
     app.tabs[app.tab].path = path;

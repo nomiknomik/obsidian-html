@@ -1,0 +1,189 @@
+// Tresor: auf C: liegt über den Vault-Inhalt nur Verschlüsseltes, der Schlüssel nur im Vault
+import path from 'node:path';
+import { check, until, root } from '../lib.mjs';
+
+const KEYFILE = 'obsidian-reader-schluessel.txt';
+const SECRET = /MARKERTEXT|Geheim/; // Notiztext, Datei- und Ordnernamen aus dem Vault
+
+export default async function ({ browser }) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  for (const url of ['https://reader.test/**', 'http://reader.test/**'])
+    await page.route(url, r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(KEYFILE => {
+    localStorage.setItem('or.autoUpdate', 'false');
+    // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' ? null : v, k); };
+    const vault = async () => (await navigator.storage?.getDirectory()).getDirectoryHandle('TresorVault', { create: true });
+    window.showDirectoryPicker = vault;
+    // Speichern-Dialog: die nutzende Person wählt den Wurzelordner des Vaults, oder (Test) einen anderen Ordner
+    window.showSaveFilePicker = async () => {
+      window.saveDialogs = (window.saveDialogs || 0) + 1;
+      const dir = window.saveElsewhere ? await (await navigator.storage.getDirectory()).getDirectoryHandle('Anderswo', { create: true }) : await vault();
+      return dir.getFileHandle(KEYFILE, { create: true });
+    };
+  }, KEYFILE);
+
+  /* Helfer: Vault-Dateien im privaten Testdateisystem */
+  const write = (file, text) => page.evaluate(async ([file, text]) => {
+    let dir = await window.showDirectoryPicker();
+    const parts = file.split('/'), name = parts.pop();
+    for (const p of parts) dir = await dir.getDirectoryHandle(p, { create: true });
+    const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+    await w.write(text); await w.close();
+  }, [file, text]);
+  const read = file => page.evaluate(async file => {
+    try { return await (await (await (await window.showDirectoryPicker()).getFileHandle(file)).getFile()).text(); } catch { return null; }
+  }, file);
+  const remove = file => page.evaluate(async file => (await window.showDirectoryPicker()).removeEntry(file), file);
+
+  /* Alles, was dauerhaft im Browser liegt, plus die Adresse – als Text */
+  const stored = () => page.evaluate(async () => {
+    const plain = v => v instanceof Map ? plain([...v]) : ArrayBuffer.isView(v) || v instanceof ArrayBuffer ? new TextDecoder().decode(v)
+      : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
+    const db = await new Promise(res => { const o = indexedDB.open('obsidian-reader', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => res(o.result); });
+    const req = r => new Promise(res => { r.onsuccess = () => res(r.result); });
+    const store = () => db.transaction('kv').objectStore('kv');
+    const [keys, values] = await Promise.all([req(store().getAllKeys()), req(store().getAll())]);
+    db.close();
+    return { keys, text: JSON.stringify([Object.entries(localStorage), keys, values.map(plain), decodeURIComponent(location.href)]) };
+  });
+  const entries = async () => (await stored()).keys.filter(k => k !== 'lastHandle').sort().join();
+  const clean = async () => !SECRET.test((await stored()).text);
+  const both = 'enc.cache.TresorVault,enc.tabs.TresorVault';
+  const becomes = want => until(async () => (await entries()) === want);
+
+  const title = () => page.locator('.note-title').textContent();
+  const banner = page.locator('#key-banner');
+  const create = () => banner.locator('button', { hasText: 'Schlüsseldatei anlegen' }).click();
+  const says = re => until(async () => re.test(await banner.textContent()));
+  const open = async () => { await page.locator('#btn-open').click(); await page.waitForSelector('.note-title'); };
+  const restart = async () => { await page.reload(); await open(); };
+  const goTo = async name => {
+    await page.keyboard.press('Control+o');
+    await page.fill('#switcher-input', name);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(n => document.querySelector('.note-title')?.textContent === n, name);
+  };
+  const status = () => page.locator('#st-left').textContent();
+
+  await page.goto('https://reader.test/');
+  await write('index.md', 'Start mit [[Geheimnotiz]] MARKERTEXT');
+  await write('Geheimordner/Geheimnotiz.md', 'Nur hier: MARKERTEXT');
+  await write('.obsidian/bookmarks.json', '{"items":[{"type":"file","path":"Geheimordner/Geheimnotiz.md"}]}');
+
+  /* Ohne Schlüsseldatei: lesen ja, speichern nein */
+  await open();
+  await goTo('Geheimnotiz');
+  check('Ohne Schlüssel: Hinweis mit „Schlüsseldatei anlegen“', await banner.isVisible());
+  check('Ohne Schlüssel: nichts über den Inhalt gespeichert', (await entries()) === '' && await clean());
+  check('Adresse enthält nur eine Nummer', /#\/\d+$/.test(page.url()));
+  await page.locator('#btn-back').click();
+  check('Zurück funktioniert mit Nummern', await until(async () => (await title()) === 'index'));
+  await page.locator('#btn-fwd').click();
+  await until(async () => (await title()) === 'Geheimnotiz');
+  await page.locator('#ribbon [data-act=reload]').click();
+  await page.waitForFunction(() => /eingelesen in/.test(document.querySelector('#st-left').textContent));
+  check('Ohne Schlüssel: Tabs gelten in der laufenden Sitzung', (await title()) === 'Geheimnotiz');
+
+  /* Anlegen */
+  await create();
+  check('Schlüsseldatei liegt im Vault (32 Byte)', await until(async () => Buffer.from((await read(KEYFILE)) || '', 'base64').length === 32));
+  check('Nach dem Anlegen verschwindet der Hinweis', await until(async () => await banner.isHidden()));
+  check('Mit Schlüssel: Schnellstart ist ohne Einstellung an und speichert', await becomes(both));
+  check('Mit Schlüssel: weder Text noch Namen lesbar gespeichert', await clean());
+  await page.locator('#ribbon [data-act=reload]').click();
+  await page.waitForFunction(() => /eingelesen in/.test(document.querySelector('#st-left').textContent));
+  check('Schlüsseldatei fehlt im Dateibaum', await page.locator(`#tree .tree-item[data-path="${KEYFILE}"]`).count() === 0 && await page.locator('#tree .tree-item[data-path="index.md"]').count() === 1);
+  await page.locator('#status [data-storage]').click();
+  await page.waitForSelector('#storage:not([hidden])');
+  const storage = await page.locator('#storage-body').textContent();
+  check('„Wo liegen meine Daten?“ nennt Verschlüsselung, Ausnahmen, Schlüsselort', ['Verschlüsselt', 'Nicht verschlüsselt', KEYFILE, 'Browserverlauf'].every(s => storage.includes(s)));
+  await page.locator('#storage [data-close]').click();
+
+  /* Neustart: aus dem verschlüsselten Speicher, mit den Tabs */
+  await page.reload();
+  await page.locator('#btn-open').click();
+  await page.waitForSelector('.note-title');
+  check('Neustart zeigt den Vault aus dem verschlüsselten Speicher', (await status()).includes('aus dem Zwischenspeicher') || (await status()).includes('abgeglichen'));
+  check('Neustart öffnet die zuletzt geöffnete Notiz', (await title()) === 'Geheimnotiz');
+
+  /* Ausgetauschter Schlüssel: verwerfen, normal einlesen, neu speichern */
+  await write(KEYFILE, Buffer.alloc(32, 7).toString('base64'));
+  await restart();
+  check('Falscher Schlüssel: normal eingelesen', (await status()).includes('eingelesen in'));
+  check('Falscher Schlüssel: neu gespeichert', await becomes(both));
+  await restart();
+  check('Neuer Speicher ist mit dem neuen Schlüssel lesbar', (await status()).includes('aus dem Zwischenspeicher') || (await status()).includes('abgeglichen'));
+
+  /* Gelöschter Schlüssel */
+  await remove(KEYFILE);
+  await restart();
+  check('Gelöschter Schlüssel: alter Speicher verworfen, Hinweis', await becomes('') && await banner.isVisible());
+
+  /* Vorhandene oder falsch abgelegte Dateien */
+  await write(KEYFILE, 'kein Schlüssel');
+  await restart();
+  check('Unbrauchbare Schlüsseldatei wird nicht ersetzt', await says(/nicht ersetzt/) && await banner.locator('#key-create').isHidden() && (await read(KEYFILE)) === 'kein Schlüssel' && (await entries()) === '');
+  await remove(KEYFILE);
+  await restart();
+  const other = Buffer.alloc(32, 9).toString('base64');
+  await write(KEYFILE, other); // z. B. von einem anderen Rechner angelegt, während die App offen ist
+  await create();
+  check('Vorhandene Schlüsseldatei wird verwendet, ohne Speichern-Dialog', await becomes(both) && (await read(KEYFILE)) === other && !(await page.evaluate(() => window.saveDialogs)));
+  await remove(KEYFILE);
+  await restart();
+  await page.evaluate(() => { window.saveElsewhere = true; });
+  await create();
+  check('Außerhalb des Vaults gespeichert: Hinweis, nichts gespeichert', await says(/Wurzelordner/) && (await entries()) === '');
+
+  /* Altbestand früherer Versionen */
+  await write(KEYFILE, other);
+  await page.evaluate(async () => {
+    localStorage.setItem('or.tabs.TresorVault', '{"tabs":["Geheimordner/Geheimnotiz.md"],"active":0}');
+    localStorage.setItem('or.last.TresorVault', '"Geheimordner/Geheimnotiz.md"');
+    await OR.idb.set('cache.TresorVault', { files: [['Geheimordner/Geheimnotiz.md']], notes: new Map(), bookmarks: [] });
+  });
+  await page.reload();
+  await page.waitForSelector('#btn-open');
+  check('Klartext-Einträge sind gleich nach dem Start weg', await until(clean));
+  await open();
+  check('Alte Tabs werden mit Schlüssel übernommen', (await title()) === 'Geheimnotiz' && await becomes(both) && await clean());
+
+  /* Ausschalten */
+  await page.locator('#ribbon [data-act=about]').click();
+  await page.locator('#about .cache-opt input').uncheck();
+  check('Ausschalten löscht den Datensatz', await becomes('enc.tabs.TresorVault'));
+  await restart();
+  check('Ausgeschaltet bleibt ausgeschaltet', (await status()).includes('eingelesen in') && (await entries()) === 'enc.tabs.TresorVault');
+
+  /* Ohne WebCrypto (unsichere Adresse) */
+  const insecure = await context.newPage();
+  insecure.on('pageerror', e => errors.push(e.message));
+  await insecure.route('http://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await insecure.goto('http://reader.test/');
+  await insecure.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
+  await insecure.waitForSelector('.note-title');
+  const leftovers = await insecure.evaluate(async () => (await OR.idb.keys()).length + Object.keys(localStorage).filter(k => /tabs|last\./.test(k)).length);
+  check('Ohne WebCrypto wird nichts Inhaltsbezogenes gespeichert', leftovers === 0 && await insecure.locator('#key-banner').isHidden());
+  await insecure.close();
+
+  /* Kompatibilitätsmodus: Schlüsseldatei herunterladen und selbst ablegen */
+  const compat = await context.newPage();
+  compat.on('pageerror', e => errors.push(e.message));
+  await compat.goto('file://' + path.join(root, 'dist/obsidian-reader.html'));
+  await compat.setInputFiles('#dir-input', path.join(root, 'test/sample-vault'));
+  await compat.waitForSelector('.note-title');
+  const download = compat.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await compat.locator('#key-banner button', { hasText: 'Schlüsseldatei anlegen' }).click();
+  const file = await download;
+  const content = file ? (await import('node:fs')).readFileSync(await file.path(), 'utf8') : '';
+  check('Kompatibilitätsmodus: Download der Schlüsseldatei', file?.suggestedFilename() === KEYFILE && Buffer.from(content, 'base64').length === 32);
+  await compat.close();
+
+  check('Keine Fehler: ' + (errors.join(' | ') || 'keine'), errors.length === 0);
+  await context.close();
+}

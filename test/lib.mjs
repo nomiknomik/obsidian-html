@@ -11,6 +11,14 @@ export const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'
 export const result = { failed: 0 };
 export const check = (name, ok) => { console.log((ok ? '✓ ' : '✗ ') + name); if (!ok) result.failed++; };
 
+// Kopie des Beispiel-Vaults mit Schlüsseldatei (test/out ist nicht eingecheckt)
+export const keyedVault = name => {
+  const dir = path.join(fs.mkdtempSync(path.join(out, 'vault-')), name);
+  fs.cpSync(sv, dir, { recursive: true, preserveTimestamps: true });
+  fs.writeFileSync(path.join(dir, 'obsidian-reader-schluessel.txt'), Buffer.alloc(32, 1).toString('base64'));
+  return dir;
+};
+
 // Wartet, bis die Bedingung zutrifft (statt fester Wartezeiten)
 export const until = async (cond, timeout = 10000) => {
   for (const end = Date.now() + timeout; ;) {
@@ -22,12 +30,12 @@ export const until = async (cond, timeout = 10000) => {
 
 // Öffnet die HTML-Datei mit dem Beispiel-Vault; finish() prüft Netzwerk und Fehler
 export async function openReader(browser) {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
   const problems = [], requests = [];
   page.on('console', m => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
   page.on('pageerror', e => problems.push('pageerror: ' + e.message));
   page.on('dialog', d => { problems.push('dialog (XSS!): ' + d.message()); d.dismiss(); });
-  page.on('request', r => { if (!/^(file|blob|data):|^http:\/\/reader\.test\/$/.test(r.url())) requests.push(r.url()); });
+  page.on('request', r => { if (!/^(file|blob|data):|^https:\/\/reader\.test\/$/.test(r.url())) requests.push(r.url()); });
   await page.addInitScript(() => localStorage.setItem('or.autoUpdate', 'false'));
   await page.goto(appFile);
   await page.setInputFiles('#dir-input', sv);

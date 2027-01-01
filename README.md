@@ -22,7 +22,17 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash (kein `unsafe-eval`), `connect-src 'self'` + Update-Host (nur `version.json`).
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
 - Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
-- Nur-Lesen-Zugriff. Keine Notizinhalte in localStorage/IndexedDB (localStorage: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, je Vault zuletzt geöffnete Notiz und offene Tabs als Pfade, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten); IndexedDB: Ordner-Handle) – außer du schaltest **Schnellstart** ein: dann liegen Notiztexte, Dateiliste und Lesezeichen unverschlüsselt in IndexedDB auf diesem Gerät. Der Vault erscheint beim Öffnen sofort daraus und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. Ausschalten löscht den Zwischenspeicher. „Neu einlesen“ liest immer nur Geändertes.
+- Nur-Lesen-Zugriff auf den Vault.
+- Alles, was die App über den Inhalt eines Vaults auf dem Gerät speichert, ist mit AES-256-GCM verschlüsselt: Schnellstart (Notiztexte, Dateiliste, Lesezeichen), offene Tabs, zuletzt geöffnete Notiz. In der Adresse und damit im Browser-Verlauf steht nur eine Nummer.
+- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name.
+- **Schnellstart** ist standardmäßig an: Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. Ausschalten löscht den Datensatz. „Neu einlesen“ liest immer nur Geändertes.
+
+### Schlüsseldatei
+Der Schlüssel ist die Datei `obsidian-reader-schluessel.txt` im Wurzelordner des Vaults. Lege den Vault dafür an einen Ort, den nur du lesen kannst (z. B. persönliches Netzlaufwerk). Anlegen: Vault öffnen → **Schlüsseldatei anlegen** → im Speichern-Dialog den Wurzelordner des Vaults wählen. Im Kompatibilitätsmodus wird die Datei heruntergeladen und muss in den Vault verschoben werden. Eine vorhandene Datei wird nie ersetzt. Ohne sie liest die App den Vault normal, speichert aber nichts über den Inhalt. Wird sie gelöscht oder ausgetauscht, wird der alte Speicher verworfen.
+
+Nicht geschützt ist gegen Personen, die mit deinem Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.
+
+Beim Update von 1.10 oder älter löscht die App alte Klartext-Einträge beim Start. Reste in den Edge-Dateien einmalig entfernen: Websitedaten der App löschen (F12 → „Anwendung“ → „Speicher“) und den Browserverlauf löschen (Strg+Umschalt+Entf).
 - Beim Start werden nur Notizen gelesen; aus `.obsidian` nur `app.json` (Anhangsordner), `bookmarks.json` und `starred.json`. Anhänge werden erst beim Anzeigen gelesen; ein in Obsidian fest eingestellter Anhangsordner wird erst nach der ersten Anzeige durchsucht (nicht im Kompatibilitätsmodus, dort listet der Browser alles selbst auf).
 
 ## Updates

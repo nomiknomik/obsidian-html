@@ -38,7 +38,9 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 ## 6. Nicht-funktionale Anforderungen
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
-- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Design, Sortierung von Dateibaum und Suche, den Schnellstart-Schalter, je Vault die zuletzt geöffnete Notiz und die offenen Tabs (Pfade) sowie den Zeitpunkt der letzten erfolgreichen Update-Suche und das Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten); IndexedDB merkt sich das Ordner-Handle). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte, Dateiliste und Lesezeichen unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
+- Datenschutz auf dem Gerät (ab V1.11): Alles, was die App über den Inhalt eines Vaults dauerhaft speichert, ist mit AES-256-GCM verschlüsselt (IndexedDB): der „Schnellstart“-Datensatz (Notiztexte, Dateiliste, Lesezeichen; Standard an, Ausschalten löscht ihn) sowie offene Tabs und zuletzt geöffnete Notiz. Der Schlüssel liegt nur als `obsidian-reader-schluessel.txt` im Wurzelordner des Vaults. Ohne diese Datei oder ohne WebCrypto wird nichts über den Inhalt gespeichert. In der Adresse (Browser-Verlauf) steht nur eine laufende Nummer.
+- Unverschlüsselt: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche, Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten; localStorage) sowie das Ordner-Handle samt Vault-Name und der Vault-Name in den Eintragsnamen (IndexedDB).
+- Grenzen: kein Schutz gegen Personen, die mit dem angemeldeten Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei. Gelöschte Einträge können noch in den Datenbankdateien von Edge liegen.
 
 Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil.
 
@@ -54,6 +56,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 - V1.2 ✅: Tabs (gespeichert, Strg+Klick/Mittelklick, Alt+1–9, Alt+W), Lesezeichen aus `.obsidian/bookmarks.json` (nur lesen), Formeln (KaTeX). Mermaid auf Wunsch entfernt (nicht genutzt, spart 2,6 MB).
 - V1.3 ✅: Installierbare Web-App (PWA) über GitHub Pages, Service Worker (offline), Update-Hinweis beim Öffnen; Repo öffentlich.
 - V1.4 ✅: Suche mit vollständiger Obsidian-Syntax (Operatoren, OR, Klammern, Regex, Eigenschaften), automatische Hintergrund-Updates, transparentes App-Symbol, schnelleres Laden (paralleles Einlesen, Suchindex im Leerlauf; 3.000 Notizen ≈ 1,5 s), unlesbare Dateien werden übersprungen.
+- V1.11: Lokaler Speicher mit Schlüsseldatei verschlüsselt, Schnellstart standardmäßig an.
 - V1.10: Mit Schnellstart erscheint der Vault sofort aus dem Zwischenspeicher, der Abgleich mit dem Ordner läuft danach.
 - V1.9: Zeitlimits für Datei-, Ordner- und Speicherzugriffe (kein endloses Laden), kopierbares Diagnose-Log. Anhangsordner aus `.obsidian/app.json` wird erst nach der ersten Anzeige durchsucht; Datum/Größe der Anhänge blockieren den Start nicht mehr; angezeigte Einlesezeit enthält das Durchsuchen der Ordner.
 - V1.5 ✅: Designsystem mit Tokens und eigenem Icon-Set (44 Icons, Inline-SVG), keine Emojis mehr in der UI – siehe docs/DESIGN.md.
