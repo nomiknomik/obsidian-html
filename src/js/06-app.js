@@ -30,23 +30,48 @@
     }
   }
 
-  async function loadHandle(h) {
+  /* Einlesen mit laufender Anzeige; alle 5 s ein Zwischenstand ins Log */
+  async function loading(mode, job) {
+    Object.assign(OR.diag, { files: 0, dirs: 0, open: 0, read: 0, total: 0 });
+    OR.log.add(`Einlesen beginnt (${mode}, Schnellstart ${cacheOn() ? 'an' : 'aus'})`);
+    const started = performance.now();
+    let ticks = 0;
+    const state = () => { const d = OR.diag; return d.total ? `${d.read} / ${d.total} Notizen gelesen` : `${d.files} Dateien, ${d.dirs} Ordner (${d.open} offen)`; };
     status('Lese Ordner …');
-    const v = await OR.Vault.fromHandle(h, status);
-    await OR.idb.set('lastHandle', h);
-    await finish(v);
+    const timer = setInterval(() => {
+      status(`Lese … ${state()} · ${Math.round((performance.now() - started) / 1000)} s`);
+      if (++ticks % 5 === 0) OR.log.add('läuft: ' + state());
+    }, 1000);
+    try { await job(started, () => clearInterval(timer)); }
+    catch (e) {
+      console.warn(e);
+      clearInterval(timer);
+      OR.log.fail('Einlesen', e);
+      status(`Einlesen abgebrochen (${e.name}). Bitte das Diagnose-Log kopieren.`);
+    }
+    finally { clearInterval(timer); }
   }
 
-  async function finish(v) {
-    if (!v.files.size) { status('Der Ordner enthält keine Dateien.'); return; }
+  const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
+    const v = await OR.Vault.fromHandle(h);
+    v.started = started; // Einlesezeit inkl. Ordner durchsuchen
+    OR.log.add(`Ordner durchsucht: ${OR.diag.files} Dateien, ${OR.diag.dirs} Ordner${v.rest ? ', Anhangsordner zurückgestellt' : ''}`);
+    await OR.idb.set('lastHandle', h);
+    await finish(v, done);
+  });
+
+  async function finish(v, done) {
+    if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
     const key = 'cache.' + v.name;
     const stored = cacheOn() ? await OR.idb.get(key) : undefined;
     const cache = app.vault?.name === v.name ? app.vault.snapshot() : stored;
-    const t0 = performance.now();
-    await v.load(status, cache);
+    OR.log.add(`Zwischenspeicher: ${stored?.size ?? 0} Einträge`);
+    const t0 = v.started ?? performance.now();
+    await v.load(cache);
+    done(); // Anzeige des Fortschritts beenden
+    OR.log.add(`Notizen gelesen: ${v.notes.size}, unverändert ${v.reused}, nicht lesbar ${v.failed.length}`);
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
-    if (cacheOn() && (stored?.size !== v.notes.size || v.reused !== v.notes.size)) OR.idb.set(key, v.snapshot());
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -54,17 +79,40 @@
     $('#vault-name').textContent = v.name;
     document.title = v.name + ' – Obsidian Reader';
     renderTree();
-    $('#st-left').textContent = `${v.notes.size} Notizen · ${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links` + (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') +
-      ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : '');
+    const showCounts = () => {
+      $('#st-left').textContent = `${v.notes.size} Notizen · ` + (v.pending ? 'Anhänge werden gesucht …' : `${v.files.size - v.notes.size - v.failed.length} Anhänge · ${v.unresolved} offene Links`) +
+        (v.failed.length ? ` · ${v.failed.length} nicht lesbar` : '') + ` · eingelesen in ${secs} s` + (v.reused ? ` (${v.reused} unverändert übernommen)` : '');
+    };
+    // Datum/Größe der Anhänge (nur für diese Sortierungen) nicht abwarten
+    const sortStats = () => {
+      if (!/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) return;
+      v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
+    };
+    const saveCache = () => { if (cacheOn() && (stored?.size !== v.notes.size || v.reused !== v.notes.size)) OR.idb.set(key, v.snapshot()); };
+    if (v.rest) {
+      v.pending = v.loadRest(cache).then(() => {
+        v.pending = null;
+        OR.log.add(`Anhangsordner durchsucht: ${v.files.size} Dateien insgesamt`);
+        saveCache();
+        if (app.vault !== v) return;
+        app.search = new OR.Search(v);
+        showCounts(); renderTree(); renderBookmarks(); sortStats();
+        if (app.current && v.files.has(app.current)) { revealInTree(app.current); updateSidebar(app.current); }
+      });
+    } else saveCache();
+    showCounts();
     if (v.failed.length) console.warn('Nicht lesbare Dateien:', v.failed);
     // Suchindex erst nach der ersten Anzeige im Leerlauf aufbauen
     (window.requestIdleCallback || setTimeout)(() => { if (app.search?.vault === v) app.search.docs; }, { timeout: 3000 });
     renderBookmarks();
     const saved = OR.store.get('tabs.' + v.name, null);
+    // zuletzt offene Datei liegt im Anhangsordner: darauf warten
+    const wanted = [parseHash()?.path, OR.store.get('last.' + v.name), ...(saved?.tabs || [])];
+    if (v.pending && wanted.some(p => p && p !== '#graph' && !v.files.has(p))) await v.pending;
     app.tabs = (saved?.tabs || []).filter(p => p === '#graph' || v.files.has(p)).map(path => ({ path }));
     app.tab = Math.min(saved?.active || 0, Math.max(0, app.tabs.length - 1));
     const last = app.tabs[app.tab]?.path || OR.store.get('last.' + v.name);
-    if (/^(mtime|size)/.test(OR.store.get('sort.tree', ''))) { await v.stats(); renderTree(); }
+    sortStats();
     const fromHash = parseHash();
     if (!app.tabs.length) app.tabs = [{ path: null }];
     renderTabs();
@@ -75,6 +123,7 @@
       const start = [...v.notes.keys()].find(p => /^(readme|index|start|home|welcome|willkommen)\.md$/i.test(p)) || [...v.notes.keys()].sort(OR.collator.compare)[0];
       if (start) go(start); else showGraph();
     }
+    OR.log.add('Vault angezeigt');
   }
 
   /* ---------- Schnellstart-Zwischenspeicher (nur auf Wunsch) ---------- */
@@ -101,14 +150,16 @@
     b.textContent = `Zuletzt geöffnet: ${h.name}`;
     b.onclick = async () => {
       try {
-        if ((await h.requestPermission({ mode: 'read' })) === 'granted') await loadHandle(h);
+        const answer = await h.requestPermission({ mode: 'read' });
+        OR.log.add('Freigabe Ordner: ' + answer);
+        if (answer === 'granted') await loadHandle(h);
       } catch (e) { status('Zugriff nicht möglich: ' + e.message); }
     };
   }
 
   async function reload() {
     if (!app.vault) return;
-    if (app.vault.handle) { const cur = app.current; await loadHandle(app.vault.handle); if (cur && app.vault.files.has(cur)) show(cur); }
+    if (app.vault.handle) { const cur = app.current; await loadHandle(app.vault.handle); await app.vault.pending; if (cur && app.vault.files.has(cur)) show(cur); }
     else $('#dir-input').click();
   }
 
@@ -198,6 +249,9 @@
       OR.store.set('last.' + app.vault.name, path);
       $('#crumbs').replaceChildren(...path.split('/').flatMap((p, i, a) => i < a.length - 1 ? [p, ' / '] : [el('b', { text: f.kind === 'note' ? OR.stem(p) : p })]));
       revealInTree(path);
+      // Notiz verweist auf noch nicht gefundene Dateien: erst den Anhangsordner abwarten
+      if (app.vault.pending && app.vault.notes.get(path)?.links.some(l => l.path && !l.resolved)) await app.vault.pending;
+      if (app.current !== path) return;
       if (f.kind === 'note') await renderNote(path);
       else await renderFile(f);
       if (app.current !== path) return; // inzwischen wurde weitergeklickt
@@ -553,6 +607,7 @@
         !window.showDirectoryPicker && 'Dieser Browser bietet keinen direkten Ordnerzugriff an.'),
       ...section('Im Browser gespeichert',
         'Einstellungen: Design, Sortierung, offene Tabs und zuletzt geöffnete Notiz (als Dateipfade), Zeitpunkt der letzten Update-Suche.',
+        'Diagnose-Log: Zahlen, Zeiten und Fehlerarten der letzten Starts, keine Namen oder Inhalte.',
         handle ? `Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis, kein Inhalt).` : 'Kein Ordner gemerkt.',
         cached.length ? `Schnellstart: Notiztexte von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
@@ -568,6 +623,19 @@
     $('#storage').hidden = false;
   }
   $$('[data-storage]').forEach(b => b.onclick = openStorage);
+
+  /* ---------- Diagnose-Log ---------- */
+  function openDiag() {
+    $('#about').hidden = true;
+    $('#diag textarea').value = OR.log.text();
+    $('#diag-status').textContent = '';
+    $('#diag').hidden = false;
+  }
+  $$('[data-diag]').forEach(b => b.onclick = openDiag);
+  $('#diag-copy').onclick = async () => {
+    const text = $('#diag textarea').value = OR.log.text(); // aktueller Stand, auch während es noch lädt
+    $('#diag-status').textContent = await copyText(text) ? '✓ Kopiert' : 'Kopieren nicht möglich – Text markieren (Strg+A) und Strg+C drücken.';
+  };
 
   const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   /* ---------- Updates & installierbare App (PWA) ---------- */
@@ -792,7 +860,7 @@
   $('#dir-input').onchange = e => {
     const files = [...e.target.files];
     e.target.value = ''; // Chromium: Formularzustand mit (Umlaut-)Pfaden bei Hash-Navigation vermeiden
-    if (files.length) { status('Lese Dateien …'); finish(OR.Vault.fromFileList(files)); }
+    if (files.length) loading('Kompatibilitätsmodus', (started, done) => { OR.log.add(`Browser meldet ${files.length} Dateien`); return finish(OR.Vault.fromFileList(files), done); });
   };
   $('#btn-back').onclick = () => history.back();
   $('#btn-fwd').onclick = () => history.forward();

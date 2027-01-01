@@ -198,6 +198,7 @@ input:focus,select:focus{outline:1px solid var(--accent)}
 #storage-body{overflow-wrap:anywhere}
 #storage-body .copy-path{display:block;margin:2px 0;padding:2px 0;text-align:left;text-decoration:underline;cursor:copy;color:var(--text)}
 .about h2{margin-top:0}
+#diag textarea{width:100%;height:40vh;font:12px/1.5 monospace;background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);padding:8px;resize:vertical}
 .about button{padding:8px 14px;margin:6px 6px 6px 0}
 .keys{font-size:13px;color:var(--text-muted);padding-left:18px}
 kbd{background:var(--bg3);border:1px solid var(--border);border-radius:3px;padding:0 4px;font-size:11px}

@@ -36,6 +36,9 @@ OR.parseTarget = raw => {
 
 OR.TAG_RE = /(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu;
 
+/* Zähler des laufenden Einlesens (für Anzeige und Log) */
+OR.diag = { files: 0, dirs: 0, open: 0, read: 0, total: 0 };
+
 OR.Vault = class {
   constructor(name) {
     this.name = name;
@@ -60,22 +63,39 @@ OR.Vault = class {
     for (const k of keys) { if (!this.byName.has(k)) this.byName.set(k, []); this.byName.get(k).push(path); }
   }
 
-  static async fromHandle(dir, progress) {
+  static async fromHandle(dir) {
     const v = new OR.Vault(dir.name);
     v.handle = dir;
+    // Fester Anhangsordner aus den Obsidian-Einstellungen: wird erst nach der ersten Anzeige durchsucht
+    let later = '';
+    try {
+      const read = async () => (await (await (await dir.getDirectoryHandle('.obsidian')).getFileHandle('app.json')).getFile()).text();
+      const p = JSON.parse(await OR.within(read(), OR.limits.fs)).attachmentFolderPath || '';
+      if (!p.startsWith('.')) later = p.replace(/^\/+|\/+$/g, ''); // "./…" = neben der Notiz, kein fester Ordner
+    } catch (e) { if (e.name !== 'NotFoundError') OR.log.fail('Einstellungen', e); }
     const walk = async (h, prefix) => {
       const subdirs = [];
-      for await (const [name, child] of h.entries()) {
+      OR.diag.dirs++; OR.diag.open++;
+      const entries = h.entries();
+      for (;;) {
+        let next;
+        try { next = await OR.within(entries.next(), OR.limits.fs); }
+        catch (e) { if (!prefix) throw e; OR.log.fail('Ordner', e); break; } // Unterordner überspringen
+        if (next.done) break;
+        const [name, child] = next.value;
         if (!prefix && name === '.obsidian' && child.kind === 'directory') {
           for (const cfg of ['bookmarks.json', 'starred.json']) {
-            try { const fh = await child.getFileHandle(cfg); v.config.set(cfg, () => fh.getFile()); } catch { /* nicht vorhanden */ }
+            try { const fh = await OR.within(child.getFileHandle(cfg), OR.limits.fs); v.config.set(cfg, () => fh.getFile()); }
+            catch (e) { if (e.name !== 'NotFoundError') OR.log.fail('Einstellungen', e); }
           }
         }
         if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
         const p = prefix ? prefix + '/' + name : name;
-        if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
-        else { v.add(p, () => child.getFile()); if (progress && v.files.size % 500 === 0) progress(`${v.files.size} Dateien gefunden …`); }
+        if (child.kind === 'directory' && p === later && !v.rest) v.rest = () => walk(child, p);
+        else if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
+        else { v.add(p, () => child.getFile()); OR.diag.files++; }
       }
+      OR.diag.open--;
       await Promise.all(subdirs);
     };
     await walk(dir, '');
@@ -103,34 +123,45 @@ OR.Vault = class {
   }
 
   /* cache: früherer snapshot(); unveränderte Dateien (Datum + Größe) werden nicht erneut gelesen */
-  async load(progress, cache) {
-    const notes = [...this.files.values()].filter(f => f.kind === 'note');
-    let done = 0;
+  async load(cache) {
     this.failed = [];
     this.reused = 0;
+    await this.readNotes([...this.files.values()].filter(f => f.kind === 'note'), cache);
+    for (const cfg of ['bookmarks.json', 'starred.json']) {
+      const get = this.config.get(cfg);
+      if (!get || this.bookmarks.length) continue;
+      try { this.bookmarks = JSON.parse(await OR.within(get().then(f => f.text()), OR.limits.fs)).items || []; } catch (e) { OR.log.fail('Lesezeichen', e); }
+    }
+    this.buildLinks();
+  }
+
+  /* zurückgestellten Anhangsordner durchsuchen (auch Notizen darin lesen) */
+  async loadRest(cache) {
+    try { await this.rest(); } catch (e) { console.warn('Anhangsordner nicht lesbar:', e); }
+    await this.readNotes([...this.files.values()].filter(f => f.kind === 'note' && !this.notes.has(f.path) && !this.failed.includes(f.path)), cache);
+    this.buildLinks();
+  }
+
+  async readNotes(notes, cache) {
+    OR.diag.total = notes.length; OR.diag.read = 0;
     const work = async f => {
       try {
-        const file = await f.getFile();
+        const file = await OR.within(f.getFile(), OR.limits.fs);
         f.mtime = file.lastModified; f.size = file.size;
         const old = cache?.get(f.path);
         const same = !!old && old[0] === file.lastModified && old[1] === file.size;
-        this.notes.set(f.path, this.parseNote(f.path, same ? old[2] : await file.text()));
+        this.notes.set(f.path, this.parseNote(f.path, same ? old[2] : await OR.within(file.text(), OR.limits.fs)));
         if (same) this.reused++;
       } catch (e) {
         this.failed.push(f.path); // unlesbare Datei überspringen statt abzubrechen
+        OR.log.fail('Datei', e);
       }
-      if (progress && ++done % 250 === 0) progress(`${done} / ${notes.length} Notizen gelesen …`);
+      OR.diag.read++;
     };
     // feste Anzahl paralleler Leser statt Stapel (kein Warten auf den langsamsten im Stapel)
     let next = 0;
     const reader = async () => { while (next < notes.length) await work(notes[next++]); };
     await Promise.all(Array.from({ length: Math.min(64, notes.length) }, reader));
-    for (const cfg of ['bookmarks.json', 'starred.json']) {
-      const get = this.config.get(cfg);
-      if (!get || this.bookmarks.length) continue;
-      try { this.bookmarks = JSON.parse(await (await get()).text()).items || []; } catch { /* ungültig */ }
-    }
-    this.buildLinks();
   }
 
   parseNote(path, text) {
@@ -194,7 +225,7 @@ OR.Vault = class {
   async stats() {
     const todo = [...this.files.values()].filter(f => f.mtime == null);
     for (let i = 0; i < todo.length; i += 64) await Promise.all(todo.slice(i, i + 64).map(async f => {
-      try { const file = await f.getFile(); f.mtime = file.lastModified; f.size = file.size; } catch { f.mtime = 0; f.size = 0; }
+      try { const file = await OR.within(f.getFile(), OR.limits.fs); f.mtime = file.lastModified; f.size = file.size; } catch (e) { f.mtime = 0; f.size = 0; OR.log.fail('Dateidatum', e); }
     }));
   }
 
