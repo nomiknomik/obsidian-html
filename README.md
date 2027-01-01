@@ -22,10 +22,10 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 - Content-Security-Policy: `default-src 'none'`, Skript nur per SHA-256-Hash (kein `unsafe-eval`), `connect-src 'self'` + Update-Host (nur `version.json`).
 - Notiz-HTML wird mit DOMPurify bereinigt; externe Bilder (Tracking) werden nicht geladen.
 - Mermaid läuft erst beim ersten Diagramm, mit `securityLevel: strict`; Links und externe Verweise werden aus Diagrammen entfernt.
-- Nur-Lesen-Zugriff auf den Vault.
+- Nur-Lesen-Zugriff auf den Vault. Einzige Ausnahme: Design und Sortierung werden in die Schlüsseldatei geschrieben (Schreibrecht nur für diese Datei, der Browser fragt nach).
 - Beim Start öffnet sich der zuletzt geöffnete Vault ohne Klick (direkter Ordnerzugriff). Verlangt der Browser die Freigabe neu, genügt ein Klick; mit „Bei jedem Besuch zulassen“ entfällt er künftig. Ein anderer Vault lässt sich über das Ordner-Symbol links öffnen.
 - Alles, was die App über den Inhalt eines Vaults auf dem Gerät speichert, ist mit AES-256-GCM verschlüsselt: Schnellstart (Notiztexte, Dateiliste, Lesezeichen), offene Tabs, zuletzt geöffnete Notiz. In der Adresse und damit im Browser-Verlauf steht nur eine Nummer.
-- Unverschlüsselt bleiben: Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name, je geöffnetem Vault ein Ordner-Verweis (unterscheidet gleichnamige Ordner) und der Vault-Name in den Eintragsnamen.
+- Unverschlüsselt bleiben (im Browser und, für Design und Sortierung, in der Schlüsseldatei): Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche (`lastUpdateCheck`), Diagnose-Log (`diag`: nur Zahlen, Zeiten, Fehlerarten) sowie der Merker für den Ordner samt Vault-Name, je geöffnetem Vault ein Ordner-Verweis (unterscheidet gleichnamige Ordner) und der Vault-Name in den Eintragsnamen.
 - **Schnellstart** ist immer an (mit Schlüsseldatei): Der Vault erscheint beim Öffnen sofort aus dem Speicher und wird danach im Hintergrund abgeglichen; nur geänderte Notizen (Datum/Größe) werden neu gelesen. „Neu einlesen“ liest immer nur Geändertes.
 - **Abgleich bei offener App:** beim Zurückkehren zum Fenster und sonst alle 5 Minuten. Gelöschtes verschwindet aus Anzeige, Tabs, Baum und Suche (nicht im Kompatibilitätsmodus; dort „Neu einlesen“).
 
@@ -33,6 +33,8 @@ Wikilinks inkl. Alias/Überschrift, Embeds (Bilder mit Größe, PDF, Audio/Video
 
 ### Schlüsseldatei
 Der Schlüssel ist die Datei `obsidian-reader-schluessel.txt` im Ordner `.obsidian` des Vaults (bis 1.12 im Wurzelordner; eine dort liegende Datei gilt weiter und kann nach `.obsidian` verschoben werden). Lege den Vault dafür an einen Ort, den nur du lesen kannst (z. B. persönliches Netzlaufwerk). Anlegen: Vault öffnen → **Schlüsseldatei anlegen** → im vorgeschlagenen Ordner `.obsidian` speichern. Im Kompatibilitätsmodus wird die Datei heruntergeladen und muss in den Ordner `.obsidian` des Vaults verschoben werden. Eine vorhandene Datei wird nie ersetzt. Ohne sie liest die App den Vault normal, speichert aber nichts über den Inhalt. Wird sie gelöscht oder ausgetauscht, wird der alte Speicher verworfen.
+
+**Einstellungen auf allen Rechnern:** Mit direktem Ordnerzugriff stehen Design und Sortierung (Dateibaum, Suche) als zweite Zeile in der Schlüsseldatei. Beim Öffnen des Vaults gelten die Werte aus der Datei; gespeichert wird bei jeder Änderung. Der Browser fragt dafür nach Schreibzugriff auf diese Datei. Im Kompatibilitätsmodus werden sie nur gelesen.
 
 Nicht geschützt ist gegen Personen, die mit deinem Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.
 

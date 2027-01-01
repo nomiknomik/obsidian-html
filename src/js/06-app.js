@@ -197,6 +197,7 @@
     // Tabs: laufende Sitzung, sonst verschlüsselter Speicher, sonst Klartext einer früheren Version
     const saved = sessions.get(v.id) || await v.tresor.box?.get('tabs') || legacyTabs(v.name);
     if (v.attempt !== latest) return; // inzwischen wurde etwas anderes geöffnet
+    applySettings(v.tresor.settings);
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -278,12 +279,30 @@
     if (app.vault !== v || tresor.state === 'aborted') return;
     if (tresor.box) {
       v.tresor = tresor;
+      if (tresor.settings) applySettings(tresor.settings); else shareSettings();
       saveTabs();
       await v.pending;
       tresor.box.set('cache', v.record());
     }
     showKeyBanner(tresor.state);
   };
+
+  /* ---------- Einstellungen: im Browser und, mit Schlüsseldatei, im Vault für alle Rechner ---------- */
+  const settingValues = () => ({ theme: OR.store.get('theme', 'dark'), sortTree: sortSel.value, sortSearch: $('#search-sort').value });
+  /* Werte aus der Datei haben Vorrang; Unbekanntes wird ignoriert */
+  function applySettings(s) {
+    if (!s) return;
+    if (['dark', 'light', 'auto'].includes(s.theme)) setTheme(s.theme);
+    for (const [select, key, value] of [[sortSel, 'sort.tree', s.sortTree], [$('#search-sort'), 'sort.search', s.sortSearch]]) {
+      if (![...select.options].some(o => o.value === value)) continue;
+      select.value = value;
+      OR.store.set(key, value);
+    }
+  }
+  async function shareSettings() {
+    const save = app.vault?.tresor?.save;
+    if (save && !await save(settingValues())) $('#st-left').textContent = 'Einstellung gilt nur auf diesem Rechner: Schreiben in die Schlüsseldatei nicht möglich.';
+  }
 
   /* ---------- Tabs und zuletzt geöffnete Notiz: im Arbeitsspeicher, dauerhaft nur verschlüsselt ---------- */
   const sessions = new Map(); // Vault-Kennung -> { tabs, active, last }
@@ -381,6 +400,7 @@
   sortSel.value = OR.store.get('sort.tree', 'name-asc');
   sortSel.onchange = async () => {
     OR.store.set('sort.tree', sortSel.value);
+    shareSettings();
     if (!app.vault) return;
     if (/^(mtime|size)/.test(sortSel.value)) await app.vault.stats();
     renderTree();
@@ -702,7 +722,7 @@
     const i = $('#search-input'); i.value = (i.value.trim() + ' ' + c.dataset.op).trimStart(); i.focus(); runSearch();
   });
   $('#search-sort').value = OR.store.get('sort.search', 'score');
-  $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); runSearch(); };
+  $('#search-sort').onchange = () => { OR.store.set('sort.search', $('#search-sort').value); shareSettings(); runSearch(); };
 
   function openSearch(q) {
     setTab('search');
@@ -813,7 +833,7 @@
     guideToggle.onclick = () => { guide.hidden = !guide.hidden; guideToggle.setAttribute('aria-expanded', String(!guide.hidden)); };
     $('#storage-body').replaceChildren(
       ...section('Dein Vault',
-        v ? `„${v.name}“ bleibt in deinem Ordner auf der Festplatte. Die App liest nur und verschickt nichts.` : 'Noch kein Vault geöffnet. Er bleibt in deinem Ordner auf der Festplatte.',
+        v ? `„${v.name}“ bleibt in deinem Ordner auf der Festplatte. Die App verschickt nichts und schreibt höchstens die Einstellungen in die Schlüsseldatei.` : 'Noch kein Vault geöffnet. Er bleibt in deinem Ordner auf der Festplatte.',
         'Den vollständigen Ordnerpfad gibt der Browser nicht an Webseiten weiter, deshalb steht hier nur der Ordnername.',
         v?.handle && 'Zugriff: direkter Ordnerzugriff.',
         v && !v.handle && 'Zugriff: Kompatibilitätsmodus. Edge nennt diesen Dialog „Hochladen“, die Dateien werden trotzdem nur auf diesem Rechner gelesen.',
@@ -828,6 +848,7 @@
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Schlüssel',
         `Datei „${OR.tresor.FILE}“ im Ordner „.obsidian“ des Vaults (eine früher im Wurzelordner angelegte gilt weiter). Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
+        'In derselben Datei stehen Design und Sortierung (unverschlüsselt), damit sie auf jedem Rechner gelten. Dafür fragt Edge nach Schreibzugriff auf diese eine Datei.',
         'Nicht geschützt: wer mit deinem Windows-Konto arbeitet oder den Vault-Ordner lesen kann, sowie Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.',
         'Reste früherer Versionen einmalig entfernen: Anleitung unten unter „Alte unverschlüsselte Daten“.'),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
@@ -1080,7 +1101,7 @@
     graph: showGraph,
     open: openPicker,
     reload,
-    theme: () => { const order = ['dark', 'light', 'auto']; setTheme(order[(order.indexOf(OR.store.get('theme', 'dark')) + 1) % 3]); },
+    theme: () => { const order = ['dark', 'light', 'auto']; setTheme(order[(order.indexOf(OR.store.get('theme', 'dark')) + 1) % 3]); shareSettings(); },
     about: openAbout
   };
   $$('#ribbon button').forEach(b => b.onclick = () => acts[b.dataset.act]());
