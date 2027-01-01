@@ -80,7 +80,9 @@ OR.tresor = (() => {
   const writer = file => file?.createWritable && (async settings => {
     if (declined) return false;
     try {
-      if (await file.requestPermission?.({ mode: 'readwrite' }) === 'denied') { declined = true; return false; }
+      const answer = await file.requestPermission?.({ mode: 'readwrite' }) ?? 'granted';
+      OR.log.add('Schreibrecht Schlüsseldatei: ' + answer);
+      if (answer !== 'granted') { declined = true; return false; }
       return await (queue = queue.then(async () => {
         const key = keyLine(await OR.within(file.getFile().then(f => f.text()), OR.limits.fs));
         if (!decode(key)) return false; // nie eine Datei überschreiben, die kein Schlüssel (mehr) ist

@@ -39,6 +39,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
 - Datenschutz auf dem Gerät (ab V1.11): Alles, was die App über den Inhalt eines Vaults dauerhaft speichert, ist mit AES-256-GCM verschlüsselt (IndexedDB): der „Schnellstart“-Datensatz (Notiztexte, Dateiliste, Lesezeichen; immer an) sowie offene Tabs und zuletzt geöffnete Notiz. Der Schlüssel liegt nur als `obsidian-reader-schluessel.txt` im Ordner `.obsidian` des Vaults (bis 1.12: Wurzelordner, dort weiterhin gefunden). Ohne diese Datei oder ohne WebCrypto wird nichts über den Inhalt gespeichert. In der Adresse (Browser-Verlauf) steht nur eine laufende Nummer.
+- Ab V1.17: aufgeklappte Ordner stehen verschlüsselt im Browser und als Klartext in der Schlüsseldatei; dazu im Browser ein Start-Zähler und, nur für die Sitzung, der Pfad aus `#vault=`.
 - Ab V1.16: Design und Sortierung stehen zusätzlich unverschlüsselt als zweite Zeile in der Schlüsseldatei und gelten damit auf allen Rechnern (direkter Ordnerzugriff; Schreibrecht nur für diese Datei).
 - Unverschlüsselt: Design, Sortierung von Dateibaum und Suche, Zeitpunkt der letzten erfolgreichen Update-Suche, Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten; localStorage) sowie das Ordner-Handle samt Vault-Name, je geöffnetem Vault ein Ordner-Handle (unterscheidet gleichnamige Ordner) und der Vault-Name in den Eintragsnamen (IndexedDB).
 - Grenzen: kein Schutz gegen Personen, die mit dem angemeldeten Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei. Gelöschte Einträge können noch in den Datenbankdateien von Edge liegen.
@@ -53,6 +54,7 @@ Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) V
 5. Automatisierter Smoke-Test (Playwright) ohne Netzwerk-Requests grün. ✅
 
 ## 8. Roadmap
+- V1.17: Aufgeklappte Ordner werden gemerkt; Vault-Pfad aus der Verknüpfung (`#vault=`) zum Einfügen in den Ordnerdialog; ausführlicheres Diagnose-Log.
 - V1.16: Design und Sortierung werden in der Schlüsseldatei im Vault gespeichert und gelten auf jedem Rechner.
 - V1.15.4: Abgleich mit dem Ordner auch bei offener App (Rückkehr zum Fenster, sonst alle 5 Minuten).
 - V1.1 ✅: Sortierung (Dateibaum: Name A–Z/Z–A, Geändert, Größe; Suchtreffer: Relevanz/Name/Geändert), Fußnoten, Block-Referenzen `^id`, Graph-Autozoom.

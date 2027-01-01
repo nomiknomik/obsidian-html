@@ -17,8 +17,23 @@
   const loadStatus = $('#load-status');
   const status = msg => { loadStatus.textContent = msg; $('#st-left').textContent = msg; };
 
+  /* Verknüpfung mit „…/#vault=<Pfad>“: der Browser öffnet keinen Ordner per Pfad, aber die App legt ihn zum Einfügen in die Zwischenablage.
+     Das Fragment geht nicht an den Server. Nur für diese Sitzung gemerkt (übersteht den Neustart nach einem Update) */
+  const vaultPath = (() => {
+    const m = /^#vault=(.+)$/.exec(location.hash);
+    if (!m) return sessionStorage.getItem('or.vaultPath');
+    let p = m[1];
+    try { p = decodeURIComponent(p); } catch { /* „%“ im Ordnernamen */ }
+    sessionStorage.setItem('or.vaultPath', p);
+    history.replaceState(null, '', location.pathname + location.search);
+    return p;
+  })();
+  if (vaultPath) $('#path-hint').hidden = false;
+
   async function openPicker() {
     if (!window.showDirectoryPicker) { $('#dir-input').click(); return; }
+    if (vaultPath) navigator.clipboard?.writeText(vaultPath).catch(e => OR.log.fail('Zwischenablage', e));
+    OR.log.add('Ordnerdialog geöffnet');
     try {
       const h = await window.showDirectoryPicker({ id: 'obsidian-vault', mode: 'read' });
       await loadHandle(h);
@@ -197,7 +212,9 @@
     // Tabs: laufende Sitzung, sonst verschlüsselter Speicher, sonst Klartext einer früheren Version
     const saved = sessions.get(v.id) || await v.tresor.box?.get('tabs') || legacyTabs(v.name);
     if (v.attempt !== latest) return; // inzwischen wurde etwas anderes geöffnet
+    if (app.vault?.id !== v.id) app.folderOpen = new Set(saved?.folders || []);
     applySettings(v.tresor.settings);
+    OR.log.add(`Schlüsseldatei: ${v.tresor.state}, Einstellungen darin: ${v.tresor.settings ? 'ja' : 'nein'}, aufgeklappte Ordner: ${app.folderOpen.size}`);
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -288,10 +305,20 @@
   };
 
   /* ---------- Einstellungen: im Browser und, mit Schlüsseldatei, im Vault für alle Rechner ---------- */
-  const settingValues = () => ({ theme: OR.store.get('theme', 'dark'), sortTree: sortSel.value, sortSearch: $('#search-sort').value });
+  const settingValues = () => ({ theme: OR.store.get('theme', 'dark'), sortTree: sortSel.value, sortSearch: $('#search-sort').value, folders: [...app.folderOpen] });
+  /* Aufgeklappte Ordner: verschlüsselt im Browser (mit den Tabs) und in der Schlüsseldatei.
+     Geschrieben wird gebündelt und nur nach eigenem Klick, sonst dürfte der Browser nicht nach Schreibrecht fragen */
+  let folderTimer;
+  function rememberFolders(byUser) {
+    saveTabs();
+    if (!byUser) return;
+    clearTimeout(folderTimer);
+    folderTimer = setTimeout(shareSettings, 600);
+  }
   /* Werte aus der Datei haben Vorrang; Unbekanntes wird ignoriert */
   function applySettings(s) {
     if (!s) return;
+    if (Array.isArray(s.folders)) app.folderOpen = new Set(s.folders.filter(f => typeof f === 'string'));
     if (['dark', 'light', 'auto'].includes(s.theme)) setTheme(s.theme);
     for (const [select, key, value] of [[sortSel, 'sort.tree', s.sortTree], [$('#search-sort'), 'sort.search', s.sortSearch]]) {
       if (![...select.options].some(o => o.value === value)) continue;
@@ -320,8 +347,23 @@
   const legacyTabs = name => { const o = legacy.get(name); return o && { tabs: o.tabs?.tabs || [], active: o.tabs?.active || 0, last: o.last }; };
 
   /* Start: den zuletzt geöffneten Vault ohne Klick öffnen. Verlangt der Browser die Freigabe neu, bleibt genau ein Klick */
+  /* Was hat den letzten Start überlebt? Zähler in beiden Browser-Speichern; bleibt er bei 1, löscht der Browser beim Schließen */
+  async function startDiag(h) {
+    const starts = OR.store.get('starts', { n: 0, first: new Date().toISOString() });
+    starts.n++;
+    OR.store.set('starts', starts);
+    const inDb = (await OR.idb.get('starts') || 0) + 1;
+    await OR.idb.set('starts', inDb);
+    OR.log.add(`Start Nr. ${starts.n} (Datenbank: ${inDb}), Speicher vorhanden seit ${starts.first}`);
+    OR.log.add(`Gemerkter Ordner: ${h ? 'vorhanden' : 'fehlt'}, Fenster: ${matchMedia('(display-mode: standalone)').matches ? 'installierte App' : 'Browser'}, Pfad in der Adresse: ${vaultPath ? 'ja' : 'nein'}`);
+    // Dauerhaften Speicher erbitten: schützt vor Verdrängung, nicht vor „beim Schließen löschen“
+    const persisted = await navigator.storage?.persist?.().catch(() => undefined);
+    OR.log.add('Dauerhafter Speicher: ' + (persisted === undefined ? 'unbekannt' : persisted ? 'ja' : 'nein'));
+  }
+
   async function openRecent() {
     const h = await OR.idb.get('lastHandle');
+    startDiag(h).catch(e => OR.log.fail('Diagnose', e));
     if (!h || !h.requestPermission || latest) return;
     const b = $('#btn-recent');
     b.hidden = false;
@@ -381,7 +423,10 @@
         let built = false;
         const fill = () => { if (!built) { kids.append(build(node.dirs.get(name), p)); built = true; } };
         if (app.folderOpen.has(p)) fill();
-        head.onclick = () => { fill(); wrap.classList.toggle('open'); wrap.classList.contains('open') ? app.folderOpen.add(p) : app.folderOpen.delete(p); };
+        head.onclick = e => {
+          fill(); wrap.classList.toggle('open'); wrap.classList.contains('open') ? app.folderOpen.add(p) : app.folderOpen.delete(p);
+          rememberFolders(e.isTrusted);
+        };
         wrap.append(head, kids); frag.append(wrap);
       }
       for (const f of node.files.sort(OR.sorter(mode, f => f.kind === 'note' ? OR.stem(f.name) : f.name))) {
@@ -841,14 +886,14 @@
       ...section('Im Browser gespeichert',
         'Verschlüsselt (AES-256): Notiztexte, Dateiliste und Lesezeichen (Schnellstart), offene Tabs und zuletzt geöffnete Notiz.',
         cached.length ? `Schnellstart: Notiztexte und Dateiliste von ${cached.map(n => `„${n.replace(/\/(\d+)$/, ' ($1)')}“`).join(', ')}, verschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
-        'Nicht verschlüsselt: Design, Sortierung, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
+        'Nicht verschlüsselt: Design, Sortierung, Start-Zähler, Zeitpunkt der letzten Update-Suche, Diagnose-Log (Zahlen, Zeiten, Fehlerarten, keine Namen oder Inhalte).',
         'Ebenfalls nicht verschlüsselt: der Vault-Name in den Namen der gespeicherten Einträge.',
         handle ? `Ebenfalls nicht verschlüsselt: Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis samt Ordnername, kein Inhalt) und je geöffnetem Vault ein solcher Verweis, um gleichnamige Ordner zu unterscheiden.` : 'Kein Ordner gemerkt.',
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Schlüssel',
         `Datei „${OR.tresor.FILE}“ im Ordner „.obsidian“ des Vaults (eine früher im Wurzelordner angelegte gilt weiter). Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
-        'In derselben Datei stehen Design und Sortierung (unverschlüsselt), damit sie auf jedem Rechner gelten. Dafür fragt Edge nach Schreibzugriff auf diese eine Datei.',
+        'In derselben Datei stehen Design, Sortierung und die Namen der aufgeklappten Ordner (unverschlüsselt), damit sie auf jedem Rechner gelten. Dafür fragt Edge nach Schreibzugriff auf diese eine Datei.',
         'Nicht geschützt: wer mit deinem Windows-Konto arbeitet oder den Vault-Ordner lesen kann, sowie Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.',
         'Reste früherer Versionen einmalig entfernen: Anleitung unten unter „Alte unverschlüsselte Daten“.'),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
@@ -1044,7 +1089,7 @@
   }
   function saveTabs() {
     if (!app.vault) return;
-    const state = { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tabs.slice(0, app.tab).filter(t => t.path).length, last: app.last };
+    const state = { tabs: app.tabs.map(t => t.path).filter(Boolean), active: app.tabs.slice(0, app.tab).filter(t => t.path).length, last: app.last, folders: [...app.folderOpen] };
     sessions.set(app.vault.id, state);
     app.vault.tresor.box?.set('tabs', state);
   }
@@ -1117,7 +1162,7 @@
   $('#btn-fwd').onclick = () => history.forward();
   $('#toggle-left').onclick = () => $('#app').classList.toggle('hide-left');
   $('#toggle-right').onclick = () => $('#app').classList.toggle('hide-right');
-  $('#collapse-all').onclick = () => { app.folderOpen.clear(); $$('.tree-folder.open').forEach(f => f.classList.remove('open')); };
+  $('#collapse-all').onclick = () => { app.folderOpen.clear(); $$('.tree-folder.open').forEach(f => f.classList.remove('open')); rememberFolders(true); };
   $$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.hasAttribute('data-close')) m.hidden = true; }));
 
   document.addEventListener('keydown', e => {
