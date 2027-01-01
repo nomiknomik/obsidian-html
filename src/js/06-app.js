@@ -208,8 +208,8 @@
   const keyText = {
     missing: 'Ohne Schlüsseldatei im Vault wird nichts über seinen Inhalt gespeichert: kein Schnellstart, Tabs nur bis zum Schließen.',
     invalid: `„${OR.tresor.FILE}“ im Vault ist keine gültige Schlüsseldatei. Sie wird nicht ersetzt; bitte selbst löschen und neu anlegen.`,
-    elsewhere: 'Die Datei liegt nicht im Wurzelordner des Vaults. Bitte dorthin verschieben (nicht kopieren) oder dort neu anlegen.',
-    downloaded: `Bitte „${OR.tresor.FILE}“ aus den Downloads in den Wurzelordner des Vaults verschieben (nicht kopieren) und den Vault neu öffnen.`,
+    elsewhere: 'Die Datei liegt nicht im Ordner „.obsidian“ des Vaults. Bitte dorthin verschieben (nicht kopieren) oder dort neu anlegen.',
+    downloaded: `Bitte „${OR.tresor.FILE}“ aus den Downloads in den Ordner „.obsidian“ des Vaults verschieben (nicht kopieren) und den Vault neu öffnen.`,
     failed: 'Die Schlüsseldatei ließ sich nicht anlegen.'
   };
   function showKeyBanner(state) {
@@ -751,7 +751,7 @@
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Schlüssel',
-        `Datei „${OR.tresor.FILE}“ im Wurzelordner des Vaults. Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
+        `Datei „${OR.tresor.FILE}“ im Ordner „.obsidian“ des Vaults (eine früher im Wurzelordner angelegte gilt weiter). Der Schlüssel wird nie im Browser gespeichert; ohne diese Datei wird nichts über den Inhalt gespeichert.`,
         'Nicht geschützt: wer mit deinem Windows-Konto arbeitet oder den Vault-Ordner lesen kann, sowie Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.',
         'Reste früherer Versionen einmalig entfernen: Anleitung unten unter „Alte unverschlüsselte Daten“.'),
       ...section('Ort auf der Festplatte (Edge unter Windows)',

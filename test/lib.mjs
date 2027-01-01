@@ -15,7 +15,7 @@ export const check = (name, ok) => { console.log((ok ? '✓ ' : '✗ ') + name);
 export const keyedVault = name => {
   const dir = path.join(fs.mkdtempSync(path.join(out, 'vault-')), name);
   fs.cpSync(sv, dir, { recursive: true, preserveTimestamps: true });
-  fs.writeFileSync(path.join(dir, 'obsidian-reader-schluessel.txt'), Buffer.alloc(32, 1).toString('base64'));
+  fs.writeFileSync(path.join(dir, '.obsidian/obsidian-reader-schluessel.txt'), Buffer.alloc(32, 1).toString('base64'));
   return dir;
 };
 
