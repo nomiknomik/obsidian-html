@@ -30,10 +30,12 @@
     }
   }
 
+  let latest = 0; // nur das zuletzt begonnene Öffnen darf die Anzeige übernehmen
+
   /* Einlesen mit laufender Anzeige; alle 5 s ein Zwischenstand ins Log */
   async function loading(mode, job) {
     Object.assign(OR.diag, { files: 0, dirs: 0, open: 0, read: 0, total: 0 });
-    OR.log.add(`Einlesen beginnt (${mode}, Schnellstart ${cacheOn() ? 'an' : 'aus'})`);
+    OR.log.add(`Einlesen beginnt (${mode})`);
     const started = performance.now();
     let ticks = 0;
     const state = () => { const d = OR.diag; return d.total ? `${d.read} / ${d.total} Notizen gelesen` : `${d.files} Dateien, ${d.dirs} Ordner (${d.open} offen)`; };
@@ -53,23 +55,27 @@
   }
 
   const loadHandle = h => loading('Ordnerzugriff', async (started, done) => {
+    const attempt = ++latest;
+    const remember = async () => { if (attempt === latest) await OR.idb.set('lastHandle', h); };
     // Schnellstart: sofort aus dem Zwischenspeicher anzeigen, danach im Hintergrund mit dem Ordner abgleichen
-    const tresor = cacheOn() && app.vault?.name !== h.name ? await OR.tresor.open({ name: h.name, handle: h }) : null;
+    const tresor = app.vault?.name !== h.name ? await OR.tresor.open({ name: h.name, handle: h }) : null;
     const stored = await tresor?.box?.get('cache');
     if (stored?.files) {
       const quick = OR.Vault.fromCache(h, stored);
       quick.tresor = tresor;
+      quick.attempt = attempt;
       quick.started = started;
       OR.log.add(`Aus Zwischenspeicher: ${quick.notes.size} Notizen, ${quick.files.size} Dateien`);
-      await OR.idb.set('lastHandle', h);
+      await remember();
       await finish(quick, done);
       await verify(quick, h);
       return;
     }
     const v = await OR.Vault.fromHandle(h);
     v.started = started; // Einlesezeit inkl. Ordner durchsuchen
+    v.attempt = attempt;
     OR.log.add(`Ordner durchsucht: ${OR.diag.files} Dateien, ${OR.diag.dirs} Ordner${v.rest ? ', Anhangsordner zurückgestellt' : ''}`);
-    await OR.idb.set('lastHandle', h);
+    await remember();
     await finish(v, done);
   });
 
@@ -85,7 +91,7 @@
       const removed = [...old.notes.keys()].filter(p => !fresh.notes.has(p)).length;
       OR.log.add(`Abgleich: ${changed} geändert, ${removed} entfernt, ${fresh.failed.length} nicht lesbar, ${secs()} s`);
       fresh.tresor = await OR.tresor.open(fresh);
-      if (cacheOn()) fresh.tresor.box?.set('cache', fresh.record());
+      fresh.tresor.box?.set('cache', fresh.record());
       if (app.vault !== old) return; // inzwischen neu geöffnet
       const differs = changed || removed || fresh.files.size !== old.files.size;
       if (differs) old.dispose(); else fresh.blobs = old.blobs;
@@ -116,7 +122,7 @@
     if (!v.files.size && !v.rest) { done(); status('Der Ordner enthält keine Dateien.'); return; }
     // Neu einlesen: Stand aus dem Arbeitsspeicher; nach Neustart: Zwischenspeicher (falls eingeschaltet)
     v.tresor ||= await OR.tresor.open(v);
-    const stored = !v.fromCache && cacheOn() ? await v.tresor.box?.get('cache') : undefined;
+    const stored = !v.fromCache ? await v.tresor.box?.get('cache') : undefined;
     const storedNotes = stored && new Map(stored.notes);
     const cache = app.vault?.name === v.name ? app.vault.snapshot() : storedNotes;
     if (!v.fromCache) OR.log.add(`Zwischenspeicher: ${storedNotes?.size ?? 0} Einträge`);
@@ -127,6 +133,7 @@
     const secs = ((performance.now() - t0) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     // Tabs: laufende Sitzung, sonst verschlüsselter Speicher, sonst Klartext einer früheren Version
     const saved = sessions.get(v.name) || await v.tresor.box?.get('tabs') || legacyTabs(v.name);
+    if (v.attempt !== latest) return; // inzwischen wurde etwas anderes geöffnet
     app.vault?.dispose();
     app.vault = v;
     app.search = new OR.Search(v);
@@ -145,7 +152,7 @@
       v.stats().then(() => { if (app.vault !== v) return; renderTree(); if (app.current) revealInTree(app.current); });
     };
     const saveCache = () => {
-      if (v.fromCache || !cacheOn() || !v.tresor.box) return;
+      if (v.fromCache || !v.tresor.box) return;
       if (stored?.files?.length !== v.files.size || storedNotes.size !== v.notes.size || v.reused !== v.notes.size) v.tresor.box.set('cache', v.record());
     };
     if (v.rest) {
@@ -187,22 +194,6 @@
     OR.log.add('Vault angezeigt');
   }
 
-  /* ---------- Schnellstart-Zwischenspeicher (an, solange nicht abgeschaltet) ---------- */
-  const cacheOn = () => OR.store.get('cache', true) !== false;
-  function syncCacheOpt() {
-    const on = cacheOn();
-    $$('.cache-opt input').forEach(c => c.checked = on);
-    const note = $('#privacy-store'); // fehlt, sobald ein Vault offen ist
-    if (note) note.textContent = on ? 'Schnellstart an: Notizen werden nur verschlüsselt und nur mit Schlüsseldatei im Vault gespeichert' : 'Notizinhalte werden nicht im Browser gespeichert';
-  }
-  $$('.cache-opt input').forEach(c => c.onchange = async () => {
-    OR.store.set('cache', c.checked);
-    syncCacheOpt();
-    if (!c.checked) { await OR.tresor.dropCache(); }
-    else if (app.vault) await app.vault.tresor.box?.set('cache', app.vault.record());
-  });
-  syncCacheOpt();
-
   /* ---------- Schlüsseldatei ---------- */
   let keyDismissed = false;
   const keyText = {
@@ -229,7 +220,7 @@
       v.tresor = tresor;
       saveTabs();
       await v.pending;
-      if (cacheOn()) tresor.box.set('cache', v.record());
+      tresor.box.set('cache', v.record());
     }
     showKeyBanner(tresor.state);
   };
@@ -249,12 +240,16 @@
   OR.idb.delPrefix('cache.');
   const legacyTabs = name => { const o = legacy.get(name); return o && { tabs: o.tabs?.tabs || [], active: o.tabs?.active || 0, last: o.last }; };
 
-  async function showRecent() {
+  /* Start: den zuletzt geöffneten Vault ohne Klick öffnen. Verlangt der Browser die Freigabe neu, bleibt genau ein Klick */
+  async function openRecent() {
     const h = await OR.idb.get('lastHandle');
-    if (!h || !h.requestPermission) return;
+    if (!h || !h.requestPermission || latest) return;
     const b = $('#btn-recent');
     b.hidden = false;
-    b.textContent = `Zuletzt geöffnet: ${h.name}`;
+    b.textContent = `„${h.name}“ öffnen`;
+    b.className = 'primary';
+    $('#btn-open').className = 'secondary';
+    $('#btn-open').textContent = 'Anderen Vault öffnen';
     b.onclick = async () => {
       try {
         const answer = await h.requestPermission({ mode: 'read' });
@@ -262,6 +257,14 @@
         if (answer === 'granted') await loadHandle(h);
       } catch (e) { status('Zugriff nicht möglich: ' + e.message); }
     };
+    let permission = 'prompt';
+    try { permission = await h.queryPermission({ mode: 'read' }); }
+    catch (e) { OR.log.fail('Freigabe', e); }
+    OR.log.add('Start, Freigabe Ordner: ' + permission);
+    if (latest) return; // inzwischen selbst etwas geöffnet
+    if (permission === 'granted') return loadHandle(h);
+    $('#permission-hint').hidden = false;
+    b.focus();
   }
 
   async function reload() {
@@ -1014,7 +1017,7 @@
   $('#dir-input').onchange = e => {
     const files = [...e.target.files];
     e.target.value = ''; // Chromium: Formularzustand mit (Umlaut-)Pfaden bei Hash-Navigation vermeiden
-    if (files.length) loading('Kompatibilitätsmodus', (started, done) => { OR.log.add(`Browser meldet ${files.length} Dateien`); return finish(OR.Vault.fromFileList(files), done); });
+    if (files.length) loading('Kompatibilitätsmodus', (started, done) => { OR.log.add(`Browser meldet ${files.length} Dateien`); const v = OR.Vault.fromFileList(files); v.attempt = ++latest; return finish(v, done); });
   };
   $('#btn-back').onclick = () => history.back();
   $('#btn-fwd').onclick = () => history.forward();
@@ -1052,5 +1055,5 @@
   mq.addEventListener('change', () => { if (OR.store.get('theme', 'dark') === 'auto') setTheme('auto'); });
   setTheme(OR.store.get('theme', 'dark'));
   if (!window.showDirectoryPicker) $('#btn-open').textContent = 'Vault-Ordner auswählen';
-  showRecent();
+  openRecent();
 })();

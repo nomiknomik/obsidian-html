@@ -208,12 +208,10 @@ export default async function ({ browser }) {
   await remove('Link.md');
   await restart();
 
-  /* Ausschalten */
-  await page.locator('#ribbon [data-act=about]').click();
-  await page.locator('#about .cache-opt input').uncheck();
-  check('Ausschalten löscht den Datensatz', await becomes('enc.tabs.TresorVault'));
+  /* Der frühere Schalter „Schnellstart aus“ zählt nicht mehr */
+  await page.evaluate(() => { localStorage.setItem('or.cache', 'false'); return OR.idb.del('enc.cache.TresorVault'); });
   await restart();
-  check('Ausgeschaltet bleibt ausgeschaltet', (await status()).includes('eingelesen in') && (await entries()) === 'enc.tabs.TresorVault');
+  check('Früher ausgeschaltet: speichert trotzdem', await becomes(both));
 
   /* Ohne WebCrypto (unsichere Adresse) */
   const insecure = await context.newPage();

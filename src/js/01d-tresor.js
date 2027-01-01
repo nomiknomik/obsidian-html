@@ -99,9 +99,8 @@ OR.tresor = (() => {
     return saved.state === 'missing' ? { state: 'elsewhere' } : saved;
   }
 
-  /* alle Schnellstart-Datensätze: Vault-Namen bzw. löschen (nach noch laufenden Schreibvorgängen) */
+  /* Vault-Namen aller Schnellstart-Datensätze */
   const cached = async () => (await OR.idb.keys()).filter(k => k.startsWith(entry('cache', ''))).map(k => k.slice(entry('cache', '').length));
-  const dropCache = async () => { await queue; await OR.idb.delPrefix(entry('cache', '')); };
 
-  return { FILE, open, create, cached, dropCache };
+  return { FILE, open, create, cached };
 })();
