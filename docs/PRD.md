@@ -42,7 +42,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 - Unverschlüsselt: Design, Sortierung von Dateibaum und Suche, Schnellstart-Schalter, Zeitpunkt der letzten erfolgreichen Update-Suche, Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten; localStorage) sowie das Ordner-Handle samt Vault-Name und der Vault-Name in den Eintragsnamen (IndexedDB).
 - Grenzen: kein Schutz gegen Personen, die mit dem angemeldeten Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei. Gelöschte Einträge können noch in den Datenbankdateien von Edge liegen.
 
-Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil.
+Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil. Ab V1.12 dort hinter „Alte unverschlüsselte Daten“: Orte möglicher Klartext-Reste früherer Versionen und Löschanleitung.
 
 ## 7. Akzeptanzkriterien V1
 1. Ein Obsidian-Vault kann in Edge geöffnet und jede Notiz gelesen werden. ✅

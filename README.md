@@ -9,7 +9,7 @@ Offline-Leser für Obsidian-Vaults als **eine einzige HTML-Datei** (ca. 3,5 MB) 
 
 Dann **Vault-Ordner öffnen** → Ordner wählen. Falls die Ordnerauswahl per Firmen-Richtlinie gesperrt ist: **Kompatibilitätsmodus**.
 
-**Wichtig:** Der Vault wird nur lokal im Browser gelesen – auch in der Online-Version wird nichts hochgeladen. Die Seite darf technisch (CSP) nur mit ihrer eigenen Adresse sprechen und lädt dort nur `version.json`. Wo was liegt, zeigt der Link **Wo liegen meine Daten?** (Startseite und unten rechts).
+**Wichtig:** Der Vault wird nur lokal im Browser gelesen – auch in der Online-Version wird nichts hochgeladen. Die Seite darf technisch (CSP) nur mit ihrer eigenen Adresse sprechen und lädt dort nur `version.json`. Wo was liegt, zeigt der Link **Wo liegen meine Daten?** (Startseite und unten rechts). Dort erklärt **Alte unverschlüsselte Daten**, wo Reste früherer Versionen liegen können und wie man sie löscht.
 
 **Kürzel:** Strg+Klick/Mittelklick neuer Tab · Alt+1–9 Tab wechseln · Alt+W Tab schließen · Strg+O/Strg+K Schnellwechsler · Strg+Umschalt+F Suche · Strg+G Graph · Alt+←/→ Zurück/Vor
 
@@ -34,7 +34,7 @@ Der Schlüssel ist die Datei `obsidian-reader-schluessel.txt` im Wurzelordner de
 
 Nicht geschützt ist gegen Personen, die mit deinem Windows-Konto arbeiten oder den Vault-Ordner lesen können, gegen Schadsoftware, Arbeitsspeicher und Auslagerungsdatei.
 
-Beim Update von 1.10 oder älter löscht die App alte Klartext-Einträge beim Start. Reste in den Edge-Dateien einmalig entfernen: Websitedaten der App löschen (F12 → „Anwendung“ → „Speicher“) und den Browserverlauf löschen (Strg+Umschalt+Entf).
+Beim Update von 1.10 oder älter löscht die App alte Klartext-Einträge beim Start. Reste in den Edge-Dateien einmalig entfernen: Anleitung im Dialog **Wo liegen meine Daten?** → **Alte unverschlüsselte Daten**.
 
 ## Updates
 - Jeder Push auf `main` baut und veröffentlicht automatisch auf GitHub Pages (`.github/workflows/pages.yml`).

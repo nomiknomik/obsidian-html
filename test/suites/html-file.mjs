@@ -11,6 +11,11 @@ export default async function ({ browser }) {
     const p = await ctx.newPage();
     await p.goto(appFile);
     await p.locator('#welcome').waitFor();
+    // Anleitung zu alten Daten: auch ohne Vault, mit den Ordnernamen der lokalen Datei
+    await p.locator('#welcome [data-storage]').click();
+    await p.getByRole('button', { name: 'Alte unverschlüsselte Daten' }).click();
+    check('HTML-Datei: Anleitung ohne Vault nennt die Ordner', (await p.locator('#old-data').innerText()).includes('file__0.indexeddb.blob'));
+    await p.locator('#storage [data-close]').click();
     await p.setInputFiles('#dir-input', keyedVault('DateiVault'));
     await p.waitForSelector('.note-title');
     check('HTML-Datei: Schnellstart speichert verschlüsselt', await until(() => p.evaluate(async () => { const e = await OR.idb.get('enc.cache.DateiVault'); return !!e?.iv && e.data.byteLength > 100; })));
