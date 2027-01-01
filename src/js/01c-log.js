@@ -1,7 +1,4 @@
 /* Diagnose: Zeitlimits und ein kopierbares Log. Das Log enthält nur Zahlen, Zeiten und Fehlerarten, nie Namen oder Inhalte. */
-/* Schnellstart ist Standard; neuer Schlüssel, damit auch ein früher gespeichertes „aus“ nicht mehr gilt */
-OR.cacheOn = () => OR.store.get('schnellstart', true) !== false;
-
 OR.limits = { fs: 20000, db: 8000 }; // ms je Datei-/Ordnerzugriff bzw. Zwischenspeicher-Zugriff
 
 OR.within = (promise, ms) => new Promise((res, rej) => {
@@ -30,7 +27,7 @@ OR.log = {
     return [
       `Obsidian Reader Diagnose · Version ${OR_BUILD.version}`,
       navigator.userAgent,
-      `Ordnerzugriff verfügbar: ${window.showDirectoryPicker ? 'ja' : 'nein'} · Schnellstart: ${OR.cacheOn() ? 'an' : 'aus'} · Adresse: ${location.protocol}`,
+      `Ordnerzugriff verfügbar: ${window.showDirectoryPicker ? 'ja' : 'nein'} · Schnellstart: ${OR.store.get('cache', false) ? 'an' : 'aus'} · Adresse: ${location.protocol}`,
       ...this.lines, ...(total.length ? ['Summen: ' + total.join(' · ')] : []),
       ...(this.prev.length ? ['', '=== voriger Start ===', ...this.prev] : [])
     ].join('\n');

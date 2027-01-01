@@ -10,7 +10,7 @@ async function run(browser, fault) {
   await page.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
   await page.addInitScript(fault => {
     localStorage.setItem('or.autoUpdate', 'false');
-    localStorage.setItem('or.schnellstart', 'true');
+    localStorage.setItem('or.cache', 'true');
     const never = () => new Promise(() => {});
     if (fault === 'datei') {
       const get = FileSystemFileHandle.prototype.getFile;

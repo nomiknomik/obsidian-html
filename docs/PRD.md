@@ -38,7 +38,7 @@ Am Arbeitsplatz darf/kann Obsidian nicht installiert werden. Der eigene Vault (M
 ## 6. Nicht-funktionale Anforderungen
 - Eine einzige HTML-Datei, alle Libraries inline, läuft offline.
 - Vault mit 5.000 Notizen lädt in < 10 s.
-- Notizinhalte liegen im Browser nur für den Schnellstart (localStorage enthält nur Design, Sortierung von Dateibaum und Suche, den Schnellstart-Schalter, je Vault die zuletzt geöffnete Notiz und die offenen Tabs (Pfade) sowie den Zeitpunkt der letzten erfolgreichen Update-Suche und das Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten); IndexedDB merkt sich das Ordner-Handle). Ab V1.6: „Schnellstart“ (ab V1.10 Standard an, abschaltbar) legt Notiztexte, Dateiliste und Lesezeichen unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
+- Keine Speicherung von Notizinhalten im Browser (localStorage enthält nur Design, Sortierung von Dateibaum und Suche, den Schnellstart-Schalter, je Vault die zuletzt geöffnete Notiz und die offenen Tabs (Pfade) sowie den Zeitpunkt der letzten erfolgreichen Update-Suche und das Diagnose-Log (nur Zahlen, Zeiten, Fehlerarten); IndexedDB merkt sich das Ordner-Handle). Ausnahme ab V1.6: „Schnellstart“ (Standard aus) legt Notiztexte, Dateiliste und Lesezeichen unverschlüsselt in IndexedDB ab; Ausschalten löscht sie.
 
 Ab V1.8 zeigt der Link „Wo liegen meine Daten?“ (Startseite, Statusleiste) Vault-Zugriff, Browser-Speicher und dessen Ort im Edge-Profil.
 
