@@ -93,6 +93,15 @@ flowchart LR
   S1[Aufnahme im Sekretariat] --> S2[Untersuchung in der Ambulanz] --> S3[Besprechung im Team] --> S4[Aufklärung des Patienten] --> S5[Operation im Zentral-OP] --> S6[Überwachung auf Station] --> S7[Entlassung nach Hause]
 ```
 
+## Verzweigung
+```mermaid
+flowchart LR
+  A[Plan + Blast Radius] --> B{Risiko?}
+  B -->|niedrig| C[Code und Prüfung: klein] --> F[Abnahme und Freigabe]
+  B -->|mittel| D[Code und Prüfung: mittel] --> F
+  B -->|hoch| E[Code und Prüfung: groß] --> G[Menschliches Review] --> F
+```
+
 > [!info] Im Callout
 > ```mermaid
 > flowchart LR
