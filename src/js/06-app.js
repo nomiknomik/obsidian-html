@@ -515,6 +515,16 @@
     $('#about').hidden = false;
   }
   /* ---------- „Wo liegen meine Daten?“ ---------- */
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* Rückfall, z. B. ohne Freigabe */ }
+    const area = el('textarea', {});
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
   async function openStorage() {
     const v = app.vault, web = location.protocol !== 'file:';
     const keys = await OR.idb.keys();
@@ -522,7 +532,16 @@
     const handle = keys.includes('lastHandle') ? await OR.idb.get('lastHandle') : null;
     const used = web && (await navigator.storage?.estimate?.().catch(() => null))?.usage;
     const section = (title, ...items) => [el('h3', { text: title }), el('ul', {}, ...items.filter(Boolean).map(i => el('li', {}, ...[].concat(i))))];
-    const code = text => el('code', { text });
+    const profile = '%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default';
+    const copied = el('div', { class: 'muted', role: 'status' });
+    const copyPath = text => {
+      const b = el('button', { class: 'copy-path', title: 'Klicken zum Kopieren' }, el('code', { text }));
+      b.onclick = async () => {
+        copied.textContent = await copyText(text) ? '✓ Kopiert' : 'Kopieren nicht möglich – bitte den Pfad markieren und Strg+C drücken.';
+        b.after(copied); // Rückmeldung direkt unter dem geklickten Pfad
+      };
+      return b;
+    };
     // Ordnername, unter dem Chromium die Datenbank dieser Webadresse ablegt
     const origin = web ? `${location.protocol.slice(0, -1)}_${location.hostname}_${location.port || 0}` : 'file__0';
     $('#storage-body').replaceChildren(
@@ -539,16 +558,18 @@
         web && 'Die App-Dateien selbst, damit sie offline startet.',
         used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
       ...section('Ort auf der Festplatte (Edge unter Windows)',
-        ['Deinen Profilordner zeigt ', code('edge://version'), ' unter „Profilpfad“ (in die Adressleiste eingeben). Üblich ist ', code('%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default'), '.'],
-        ['Darin: ', code(`IndexedDB\\${origin}.indexeddb.leveldb`), ' (Ordner-Merker, Schnellstart) und ', code('Local Storage\\leveldb'), ' (Einstellungen).'],
-        web && ['App-Dateien: ', code('Service Worker\\CacheStorage'), '.'],
-        'Ansehen und löschen: F12 → „Anwendung“ → „Speicher“.')
+        'Klick auf einen Pfad kopiert ihn. Webseiten dürfen den Explorer nicht selbst öffnen: Windows-Taste + E, Strg+L, Strg+V, Enter.',
+        ['Einstellungen:', copyPath(profile + '\\Local Storage\\leveldb')],
+        (handle || cached.length) && ['Ordner-Merker und Schnellstart:', copyPath(`${profile}\\IndexedDB\\${origin}.indexeddb.leveldb`)],
+        web && ['App-Dateien:', copyPath(profile + '\\Service Worker\\CacheStorage')],
+        ['Die Pfade gelten für das Standardprofil. Bei einem anderen Profil steht der richtige Ordner unter „Profilpfad“ auf dieser Seite (in die Edge-Adressleiste einfügen):', copyPath('edge://version')],
+        'Ansehen und löschen geht auch in Edge: F12 → „Anwendung“ → „Speicher“.')
     );
     $('#storage').hidden = false;
   }
   $$('[data-storage]').forEach(b => b.onclick = openStorage);
 
-  const cmpVer =(a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   /* ---------- Updates & installierbare App (PWA) ---------- */
   const isWeb = location.protocol === 'https:' || location.hostname === 'localhost';
   function showBanner(text, label, action) {
