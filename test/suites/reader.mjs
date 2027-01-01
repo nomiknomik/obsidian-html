@@ -144,7 +144,7 @@ export default async function ({ browser }) {
   check('Alt+1 wechselt zu Tab 1', true);
   await page.locator('#tabbar .tab').nth(1).locator('.tab-x').click();
   check('Tab schließen', await tabCount() === before);
-  const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('or.tabs.')).length);
-  check('Tabs werden gespeichert', stored === 1);
+  const leaked = await page.evaluate(() => Object.keys(localStorage).filter(k => /^or\.(tabs|last)\./.test(k)).length);
+  check('Tabs liegen nicht im Klartext im Browser', leaked === 0);
   await finish();
 }

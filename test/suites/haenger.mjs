@@ -22,7 +22,7 @@ async function run(browser, fault) {
     }
     if (fault === 'speicher') {
       const get = IDBObjectStore.prototype.get;
-      IDBObjectStore.prototype.get = function (k) { return String(k).startsWith('cache.') ? {} : get.call(this, k); };
+      IDBObjectStore.prototype.get = function (k) { return String(k).startsWith('enc.cache.') ? {} : get.call(this, k); };
     }
   }, fault);
   await page.goto('https://reader.test/');
@@ -31,6 +31,7 @@ async function run(browser, fault) {
     const top = await navigator.storage.getDirectory();
     const vault = await top.getDirectoryHandle('Geheimvault', { create: true });
     const write = async (dir, name, data) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
+    await write(vault, 'obsidian-reader-schluessel.txt', btoa('k'.repeat(32)));
     await write(vault, 'index.md', 'Start');
     await write(vault, 'Geheimnotiz.md', 'Geheiminhalt');
     await write(await vault.getDirectoryHandle('Geheimordner', { create: true }), 'x.md', 'x');

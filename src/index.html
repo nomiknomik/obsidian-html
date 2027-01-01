@@ -81,7 +81,7 @@
         <button id="btn-open" class="primary">Vault-Ordner öffnen</button>
         <button id="btn-recent" class="secondary" hidden></button>
         <label class="secondary file-btn" for="dir-input">Alternativ: Ordner einlesen (Kompatibilitätsmodus)</label>
-        <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen auf diesem Gerät zwischenspeichern, beim nächsten Öffnen nur Geändertes lesen</span></label>
+        <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen verschlüsselt auf diesem Gerät zwischenspeichern (braucht die Schlüsseldatei im Vault), beim nächsten Öffnen nur Geändertes lesen</span></label>
         <p id="load-status" class="muted"></p>
         <ul class="privacy">
           <li><i data-icon="lock"></i>Nur-Lesen-Zugriff, keine Änderungen am Vault</li>
@@ -120,7 +120,7 @@
     <h2>Obsidian Reader <span id="about-version"></span></h2>
     <p class="muted" id="about-build"></p>
     <p>Offline-Leser für Obsidian-Vaults. Alle Daten bleiben lokal. Die App darf technisch (Content-Security-Policy) nur mit ihrer eigenen Webadresse sprechen. Beim Start sucht die App höchstens einmal am Tag nach einer neuen Version, ein Klick auf die Versionsnummer sucht sofort. Dabei wird lediglich die Versionsdatei (version.json) abgefragt – Vault-Inhalte werden nie übertragen.</p>
-    <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen auf diesem Gerät zwischenspeichern, beim nächsten Öffnen nur Geändertes lesen</span></label>
+    <label class="cache-opt"><input type="checkbox"> <span><b>Schnellstart:</b> Notizen verschlüsselt auf diesem Gerät zwischenspeichern (braucht die Schlüsseldatei im Vault), beim nächsten Öffnen nur Geändertes lesen</span></label>
     <p class="muted">Ausschalten löscht den Zwischenspeicher sofort.</p>
     <button class="secondary" data-diag>Diagnose-Log</button>
     <button id="btn-update" class="primary">Nach Updates suchen</button>
@@ -148,7 +148,8 @@
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>
-<div id="update-banner" hidden><i data-icon="update"></i><span id="update-text"></span><button id="update-action" class="primary"></button><button id="update-close" class="icon-btn" title="Später"><i data-icon="close"></i></button></div>
+<div id="key-banner" class="banner" hidden><i data-icon="lock"></i><span id="key-text"></span><button id="key-create" class="primary">Schlüsseldatei anlegen</button><button id="key-close" class="icon-btn" title="Später"><i data-icon="close"></i></button></div>
+<div id="update-banner" class="banner" hidden><i data-icon="update"></i><span id="update-text"></span><button id="update-action" class="primary"></button><button id="update-close" class="icon-btn" title="Später"><i data-icon="close"></i></button></div>
 <input id="dir-input" type="file" webkitdirectory multiple hidden>
 <script>{{JS}}</script>
 <script type="text/plain" id="mermaid-src">{{MERMAID}}</script>

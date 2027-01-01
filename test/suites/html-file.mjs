@@ -1,7 +1,7 @@
 // HTML-Datei: nur Suche und Link zur neuen Version
 import path from 'node:path';
 import fs from 'node:fs';
-import { check, appFile, sv } from '../lib.mjs';
+import { check, until, appFile, keyedVault } from '../lib.mjs';
 
 export default async function ({ browser }) {
   {
@@ -11,8 +11,9 @@ export default async function ({ browser }) {
     const p = await ctx.newPage();
     await p.goto(appFile);
     await p.locator('#welcome').waitFor();
-    await p.setInputFiles('#dir-input', sv);
+    await p.setInputFiles('#dir-input', keyedVault('DateiVault'));
     await p.waitForSelector('.note-title');
+    check('HTML-Datei: Schnellstart speichert verschlüsselt', await until(() => p.evaluate(async () => { const e = await OR.idb.get('enc.cache.DateiVault'); return !!e?.iv && e.data.byteLength > 100; })));
     await p.locator('#st-version').click();
     const link = p.locator('#update-banner a');
     check('HTML-Datei: Link zur neuen Version', await link.waitFor({ timeout: 5000 }).then(() => link.getAttribute('href'), () => null) === 'https://nomiknomik.github.io/obsidian-html/obsidian-reader.html');

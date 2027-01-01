@@ -79,7 +79,7 @@ OR.sorter = (mode, nameOf, fileOf = x => x) => {
   }
 };
 
-/* Kleiner IndexedDB-Speicher: Verzeichnis-Handle; Notiztexte nur bei eingeschaltetem Schnellstart (cache.<Vault>) */
+/* Kleiner IndexedDB-Speicher: Verzeichnis-Handle; inhaltsbezogene Einträge nur verschlüsselt über OR.tresor (enc.*) */
 OR.idb = {
   _db: null,
   async db() {
@@ -104,6 +104,10 @@ OR.idb = {
   async keys() {
     try { const db = await this.db(); return await new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
     catch { return []; }
+  },
+  async del(k) {
+    try { const db = await this.db(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+    catch { /* ignorieren */ }
   },
   async delPrefix(prefix) {
     try { const db = await this.db(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(IDBKeyRange.bound(prefix, prefix + '\uffff')); t.oncomplete = res; t.onerror = () => rej(t.error); }); }

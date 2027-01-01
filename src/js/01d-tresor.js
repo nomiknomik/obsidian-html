@@ -1,0 +1,100 @@
+/* Tresor: Schlüsseldatei im Vault, AES-256-GCM. Nur hierüber werden inhaltsbezogene Daten gespeichert.
+   Der Schlüssel liegt nur in der Datei im Vault und als nicht exportierbarer Schlüssel im Arbeitsspeicher. */
+OR.tresor = (() => {
+  const FILE = 'obsidian-reader-schluessel.txt';
+  const VERSION = 1;
+  let queue = Promise.resolve(); // Schreiben nacheinander, damit nie ein älterer Stand gewinnt
+
+  const available = () => !!window.crypto?.subtle;
+  const entry = (kind, vault) => `enc.${kind}.${vault}`;
+
+  const decode = text => {
+    try { const raw = Uint8Array.from(atob(text.trim()), c => c.charCodeAt(0)); return raw.length === 32 ? raw : null; }
+    catch { return null; }
+  };
+
+  /* Zugriff auf die Einträge eines Vaults mit dessen Schlüssel; Werte sind JSON-fähig */
+  const box = (key, vault) => ({
+    set(kind, value) {
+      const data = new TextEncoder().encode(JSON.stringify(value));
+      return queue = queue.then(async () => {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        await OR.idb.set(entry(kind, vault), { v: VERSION, iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data) });
+      }).catch(e => OR.log.fail('Verschlüsseln', e));
+    },
+    async get(kind) {
+      const stored = await OR.idb.get(entry(kind, vault));
+      if (!stored) return undefined;
+      try {
+        if (stored.v !== VERSION) throw Object.assign(new Error('Format'), { name: 'Format' });
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: stored.iv }, key, stored.data);
+        return JSON.parse(new TextDecoder().decode(plain));
+      } catch (e) {
+        OR.log.fail('Entschlüsseln', e); // anderer Schlüssel oder beschädigt: verwerfen, neu aufbauen
+        await OR.idb.del(entry(kind, vault));
+        return undefined;
+      }
+    }
+  });
+
+  const forget = async vault => { await queue; for (const kind of ['cache', 'tabs']) await OR.idb.del(entry(kind, vault)); };
+
+  /* Inhalt der Schlüsseldatei; null = es gibt keine */
+  const readFile = async getFile => {
+    if (!getFile) return null;
+    try { return await OR.within(getFile().then(f => f.text()), OR.limits.fs); }
+    catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+  };
+  /* Ein getrenntes Netzlaufwerk meldet auch „nicht gefunden“: gelöscht ist die Datei nur, wenn der Vault selbst lesbar ist */
+  const reachable = async v => { if (v.handle) await OR.within(v.handle.entries().next(), OR.limits.fs); };
+  const source = v => v.handle ? () => v.handle.getFileHandle(FILE).then(h => h.getFile()) : v.keyFile;
+
+  /* Schlüssel aus dem Vault laden → { state: 'ok' | 'missing' | 'invalid' | 'error' | 'unsupported', box } */
+  async function open(v) {
+    if (!available()) return { state: 'unsupported' };
+    let text;
+    try { text = await readFile(source(v)); if (text == null) await reachable(v); }
+    catch (e) { OR.log.fail('Schlüsseldatei', e); return { state: 'error' }; } // vorübergehend: nichts verwerfen
+    const raw = text == null ? null : decode(text);
+    if (!raw) { await forget(v.name); return { state: text == null ? 'missing' : 'invalid' }; }
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return { state: 'ok', box: box(key, v.name) };
+  }
+
+  const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([newKey()], { type: 'text/plain' }));
+    const a = OR.el('a', { href: url, download: FILE });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { state: 'downloaded' };
+  }
+
+  /* Schlüsseldatei anlegen; eine vorhandene wird nie ersetzt. Ergebnis wie open(), zusätzlich 'downloaded' | 'elsewhere' | 'aborted' */
+  async function create(v) {
+    const existing = await open(v);
+    if (existing.state !== 'missing') return existing;
+    if (!v.handle || !window.showSaveFilePicker) return download();
+    let file;
+    try {
+      // Speichern-Dialog für genau diese Datei: der Vault selbst bleibt nur lesend freigegeben
+      file = await window.showSaveFilePicker({ suggestedName: FILE, startIn: v.handle, types: [{ description: 'Schlüsseldatei', accept: { 'text/plain': ['.txt'] } }] });
+    } catch (e) { if (e.name === 'AbortError') return { state: 'aborted' }; throw e; }
+    if (!(await file.getFile()).size) {
+      const w = await file.createWritable();
+      await w.write(newKey());
+      await w.close();
+    }
+    const saved = await open(v);
+    return saved.state === 'missing' ? { state: 'elsewhere' } : saved;
+  }
+
+  /* alle Schnellstart-Datensätze: Vault-Namen bzw. löschen (nach noch laufenden Schreibvorgängen) */
+  const cached = async () => (await OR.idb.keys()).filter(k => k.startsWith(entry('cache', ''))).map(k => k.slice(entry('cache', '').length));
+  const dropCache = async () => { await queue; await OR.idb.delPrefix(entry('cache', '')); };
+
+  return { FILE, open, create, cached, dropCache };
+})();

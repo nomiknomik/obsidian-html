@@ -89,7 +89,7 @@ OR.Vault = class {
             catch (e) { if (e.name !== 'NotFoundError') OR.log.fail('Einstellungen', e); }
           }
         }
-        if (name.startsWith('.') || OR.SKIP_DIRS.has(name)) continue;
+        if (name.startsWith('.') || OR.SKIP_DIRS.has(name) || name === OR.tresor.FILE) continue;
         const p = prefix ? prefix + '/' + name : name;
         if (child.kind === 'directory' && p === later && !v.rest) v.rest = () => walk(child, p);
         else if (child.kind === 'directory') subdirs.push(walk(child, p)); // Unterordner parallel lesen
@@ -110,7 +110,8 @@ OR.Vault = class {
       const parts = (file.webkitRelativePath || file.name).split('/');
       if (parts.length > 1) parts.shift();
       if (parts.length === 2 && parts[0] === '.obsidian' && /^(bookmarks|starred)\.json$/.test(parts[1])) v.config.set(parts[1], async () => file);
-      if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p))) continue;
+      if (parts.length === 1 && parts[0] === OR.tresor.FILE) v.keyFile = async () => file;
+      if (parts.some(p => p.startsWith('.') || OR.SKIP_DIRS.has(p) || p === OR.tresor.FILE)) continue;
       v.add(parts.join('/'), async () => file);
       Object.assign(v.files.get(parts.join('/')), { mtime: file.lastModified, size: file.size });
     }
@@ -124,7 +125,7 @@ OR.Vault = class {
 
   /* Inhalt des Schnellstart-Zwischenspeichers */
   record() {
-    return { files: [...this.files.values()].map(f => [f.path, f.mtime, f.size]), notes: this.snapshot(), bookmarks: this.bookmarks };
+    return { files: [...this.files.values()].map(f => [f.path, f.mtime, f.size]), notes: [...this.snapshot()], bookmarks: this.bookmarks };
   }
 
   /* Vault nur aus dem Zwischenspeicher: kein Dateizugriff, Anhänge werden erst beim Anzeigen geholt */

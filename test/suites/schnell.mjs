@@ -9,7 +9,6 @@ export default async function ({ browser }) {
   await page.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
   await page.addInitScript(() => {
     localStorage.setItem('or.autoUpdate', 'false');
-    localStorage.setItem('or.cache', 'true');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' ? null : v, k); };
@@ -27,11 +26,12 @@ export default async function ({ browser }) {
   }, [name, text]);
   const status = () => page.locator('#st-left').textContent();
   await page.goto('https://reader.test/');
+  await write('obsidian-reader-schluessel.txt', Buffer.alloc(32, 1).toString('base64'));
   await write('index.md', 'Alter Stand [[b]]');
   await write('b.md', 'B');
   await page.locator('#btn-open').click();
   await page.waitForSelector('.note-title');
-  const cached = () => page.evaluate(async () => (await OR.idb.get('cache.SchnellVault'))?.files?.length);
+  const cached = () => page.evaluate(async () => (await (await OR.tresor.open({ name: 'SchnellVault', handle: await window.showDirectoryPicker() })).box.get('cache'))?.files?.length);
   check('Zwischenspeicher enthält die Dateiliste', await until(async () => (await cached()) === 2));
   await write('index.md', 'Neuer Stand [[b]]');
   await write('c.md', 'C');
