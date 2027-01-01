@@ -19,6 +19,23 @@ export const keyedVault = name => {
   return dir;
 };
 
+// Init-Skript: Die Liste der Ordner-Handles (vaults) bleibt im Arbeitsspeicher. Chromium in der CI stürzt ab,
+// wenn Handles aus dem privaten Testdateisystem gemerkt und wieder gelesen werden.
+export const memoryVaults = () => {
+  let list;
+  const { put, get } = IDBObjectStore.prototype;
+  IDBObjectStore.prototype.put = function (v, k) {
+    if (k !== 'vaults') return put.call(this, v, k);
+    list = v;
+    return put.call(this, null, k);
+  };
+  IDBObjectStore.prototype.get = function (k) {
+    const r = get.call(this, k);
+    if (k === 'vaults') Object.defineProperty(r, 'result', { get: () => list });
+    return r;
+  };
+};
+
 // Wartet, bis die Bedingung zutrifft (statt fester Wartezeiten)
 export const until = async (cond, timeout = 10000) => {
   for (const end = Date.now() + timeout; ;) {

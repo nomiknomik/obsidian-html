@@ -1,7 +1,7 @@
 // Tresor: auf C: liegt über den Vault-Inhalt nur Verschlüsseltes, der Schlüssel nur im Vault
 import path from 'node:path';
 import fs from 'node:fs';
-import { check, until, root, keyedVault } from '../lib.mjs';
+import { check, until, root, keyedVault, memoryVaults } from '../lib.mjs';
 
 const KEYFILE = 'obsidian-reader-schluessel.txt';
 const KEYPATH = '.obsidian/' + KEYFILE;
@@ -14,11 +14,12 @@ export default async function ({ browser }) {
   page.on('pageerror', e => errors.push(e.message));
   for (const url of ['https://reader.test/**', 'http://reader.test/**'])
     await page.route(url, r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(memoryVaults);
   await page.addInitScript(KEYFILE => {
     localStorage.setItem('or.autoUpdate', 'false');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
     const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' || k === 'vaults' ? null : v, k); };
+    IDBObjectStore.prototype.put = function (v, k) { return put.call(this, k === 'lastHandle' ? null : v, k); };
     const vault = async () => (await navigator.storage?.getDirectory()).getDirectoryHandle('TresorVault', { create: true });
     window.showDirectoryPicker = vault;
     // Speichern-Dialog: die nutzende Person bleibt im vorgeschlagenen Ordner, oder (Test) wählt einen anderen

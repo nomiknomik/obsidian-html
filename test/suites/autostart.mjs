@@ -1,10 +1,11 @@
 // Autostart: der zuletzt geöffnete Vault erscheint ohne Klick; ohne Freigabe genügt ein Klick
 import path from 'node:path';
-import { check, root } from '../lib.mjs';
+import { check, root, memoryVaults } from '../lib.mjs';
 
 export default async function ({ browser }) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   await context.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await context.addInitScript(memoryVaults);
   await context.addInitScript(() => {
     localStorage.setItem('or.autoUpdate', 'false');
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('AutoVault', { create: true });

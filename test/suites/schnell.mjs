@@ -1,12 +1,13 @@
 // Schnellstart: Vault erscheint ohne Dateizugriff aus dem Zwischenspeicher, der Abgleich folgt
 import path from 'node:path';
-import { check, until, root } from '../lib.mjs';
+import { check, until, root, memoryVaults } from '../lib.mjs';
 
 export default async function ({ browser }) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('https://reader.test/**', r => r.fulfill({ contentType: 'text/html', path: path.join(root, 'dist/obsidian-reader.html') }));
+  await page.addInitScript(memoryVaults);
   await page.addInitScript(() => {
     localStorage.setItem('or.autoUpdate', 'false');
     // Chromium in der CI stürzt beim Neuladen ab, wenn ein Handle aus dem privaten Testdateisystem gemerkt ist; hier nicht nötig
