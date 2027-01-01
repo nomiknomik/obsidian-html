@@ -88,6 +88,7 @@
           <li><i data-icon="shield"></i>Kein Datenversand, keine Telemetrie, keine externen Bilder</li>
           <li><i data-icon="eye-off"></i><span id="privacy-store">Inhalte werden nicht im Browser gespeichert</span></li>
         </ul>
+        <button class="storage-link" data-storage>Wo liegen meine Daten?</button>
       </div>
     </div>
   </main>
@@ -102,7 +103,7 @@
     <section class="rp"><h3><span><i data-icon="link"></i>Ausgehende Links</span> <span id="ol-count" class="count"></span></h3><div id="outlinks"></div></section>
   </aside>
 
-  <footer id="status"><span id="st-left"></span><span id="st-right"><button id="st-version" title="Installierte Version – klicken, um nach Updates zu suchen"></button><i data-icon="lock"></i>Lokal · Nur-Lesen</span></footer>
+  <footer id="status"><span id="st-left"></span><span id="st-right"><button id="st-version" title="Installierte Version – klicken, um nach Updates zu suchen"></button><i data-icon="lock"></i>Lokal · Nur-Lesen ·&nbsp;<button class="storage-link" data-storage>Wo liegen meine Daten?</button></span></footer>
 </div>
 
 <div id="switcher" class="modal" hidden>
@@ -124,6 +125,13 @@
     <div id="update-result" class="muted"></div>
     <h3>Tastenkürzel</h3>
     <ul class="keys"><li><kbd>Strg</kbd>+<kbd>O</kbd> / <kbd>Strg</kbd>+<kbd>K</kbd> Schnellwechsler</li><li><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd> Suche</li><li><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> Zurück/Vor</li><li><kbd>Strg</kbd>+<kbd>G</kbd> Globaler Graph</li><li><kbd>Strg</kbd>+Klick / Mittelklick: in neuem Tab öffnen</li><li><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> Tab wechseln, <kbd>Alt</kbd>+<kbd>W</kbd> Tab schließen</li></ul>
+    <button class="secondary" data-close>Schließen</button>
+  </div>
+</div>
+<div id="storage" class="modal" hidden>
+  <div class="modal-box about">
+    <h2>Wo liegen meine Daten?</h2>
+    <div id="storage-body"></div>
     <button class="secondary" data-close>Schließen</button>
   </div>
 </div>

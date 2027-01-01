@@ -514,7 +514,41 @@
     $('#update-result').textContent = '';
     $('#about').hidden = false;
   }
-  const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  /* ---------- „Wo liegen meine Daten?“ ---------- */
+  async function openStorage() {
+    const v = app.vault, web = location.protocol !== 'file:';
+    const keys = await OR.idb.keys();
+    const cached = keys.filter(k => k.startsWith('cache.')).map(k => k.slice(6));
+    const handle = keys.includes('lastHandle') ? await OR.idb.get('lastHandle') : null;
+    const used = web && (await navigator.storage?.estimate?.().catch(() => null))?.usage;
+    const section = (title, ...items) => [el('h3', { text: title }), el('ul', {}, ...items.filter(Boolean).map(i => el('li', {}, ...[].concat(i))))];
+    const code = text => el('code', { text });
+    // Ordnername, unter dem Chromium die Datenbank dieser Webadresse ablegt
+    const origin = web ? `${location.protocol.slice(0, -1)}_${location.hostname}_${location.port || 0}` : 'file__0';
+    $('#storage-body').replaceChildren(
+      ...section('Dein Vault',
+        v ? `„${v.name}“ bleibt in deinem Ordner auf der Festplatte. Die App liest nur und verschickt nichts.` : 'Noch kein Vault geöffnet. Er bleibt in deinem Ordner auf der Festplatte.',
+        'Den vollständigen Ordnerpfad gibt der Browser nicht an Webseiten weiter, deshalb steht hier nur der Ordnername.',
+        v?.handle && 'Zugriff: direkter Ordnerzugriff.',
+        v && !v.handle && 'Zugriff: Kompatibilitätsmodus. Edge nennt diesen Dialog „Hochladen“, die Dateien werden trotzdem nur auf diesem Rechner gelesen.',
+        !window.showDirectoryPicker && 'Dieser Browser bietet keinen direkten Ordnerzugriff an.'),
+      ...section('Im Browser gespeichert',
+        'Einstellungen: Design, Sortierung, offene Tabs und zuletzt geöffnete Notiz (als Dateipfade), Zeitpunkt der letzten Update-Suche.',
+        handle ? `Merker für den zuletzt geöffneten Ordner „${handle.name}“ (Verweis, kein Inhalt).` : 'Kein Ordner gemerkt.',
+        cached.length ? `Schnellstart: Notiztexte von ${cached.map(n => `„${n}“`).join(', ')}, unverschlüsselt.` : 'Keine Notizinhalte (Schnellstart hat nichts gespeichert).',
+        web && 'Die App-Dateien selbst, damit sie offline startet.',
+        used && `Belegt für diese Webadresse: ${(used / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB.`),
+      ...section('Ort auf der Festplatte (Edge unter Windows)',
+        ['Deinen Profilordner zeigt ', code('edge://version'), ' unter „Profilpfad“ (in die Adressleiste eingeben). Üblich ist ', code('%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default'), '.'],
+        ['Darin: ', code(`IndexedDB\\${origin}.indexeddb.leveldb`), ' (Ordner-Merker, Schnellstart) und ', code('Local Storage\\leveldb'), ' (Einstellungen).'],
+        web && ['App-Dateien: ', code('Service Worker\\CacheStorage'), '.'],
+        'Ansehen und löschen: F12 → „Anwendung“ → „Speicher“.')
+    );
+    $('#storage').hidden = false;
+  }
+  $$('[data-storage]').forEach(b => b.onclick = openStorage);
+
+  const cmpVer =(a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   /* ---------- Updates & installierbare App (PWA) ---------- */
   const isWeb = location.protocol === 'https:' || location.hostname === 'localhost';
   function showBanner(text, label, action) {

@@ -38,6 +38,13 @@ export default async function ({ browser }) {
   await page.fill('#search-input', 'NEUERINHALT');
   await page.waitForSelector('.sr');
   check('Geänderter Inhalt ist aktuell', (await t('.sr-title')) === 'Formeln');
+  await page.locator('#status [data-storage]').click();
+  await page.waitForSelector('#storage:not([hidden])');
+  const storage = await t('#storage-body');
+  check('Speicherort nennt Vault, Zugriffsart und Schnellstart', ['„CacheVault“', 'Kompatibilitätsmodus', 'Notiztexte von'].every(s => storage.includes(s)));
+  check('Speicherort nennt Ordner im Edge-Profil', storage.includes('http_reader.test_0.indexeddb.leveldb'));
+  await page.screenshot({ path: path.join(out, 'storage.png') });
+  await page.locator('#storage [data-close]').click();
   await page.locator('#ribbon [data-act=about]').click();
   await page.locator('#about .cache-opt input').uncheck();
   check('Ausschalten leert den Zwischenspeicher', await cacheBecomes(''));
